@@ -3,7 +3,6 @@ const path = require('path');
 const fs = require('fs');
 
 const { createDatabase, query } = require('../../../packages/db/src/client.ts');
-const { AboutAvatarService, mountAboutAvatarRoutes } = require('./domain/about-avatars');
 const { MenuService } = require('./domain/menu/service');
 const { mountMenuRoutes } = require('./domain/menu/routes');
 const dishStore = require('./domain/dishes/store');
@@ -16,6 +15,7 @@ const { evaluateAutoTitles } = require('./domain/titles/rules');
 
 const { mountCollectionRoutes } = require('./domain/collections/routes');
 const { localDay, shiftDay } = require('./domain/menu/schedule');
+const { responseOptimizationMiddleware } = require('./http-cache');
 module.exports = function createApp(root) {
   const app = new Hono();
   const resolveClientIp = require('./client-ip').createClientIpResolver(
@@ -34,6 +34,7 @@ module.exports = function createApp(root) {
       c.header('Strict-Transport-Security', 'max-age=31536000');
     return next();
   });
+  app.use('*', responseOptimizationMiddleware());
   const { bodyLimit } = require('hono/body-limit');
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
@@ -106,7 +107,6 @@ module.exports = function createApp(root) {
   const { checkRole, requireLogin } = createAuth(db, JWT_SECRET);
   const permissions = new Set([
     'banner_edit',
-    'about_avatar_edit',
     'announcement_publish',
     'user_manage',
     'ban_appeal_review',
@@ -196,27 +196,7 @@ module.exports = function createApp(root) {
     });
     return rows;
   }
-  app.use('/api/admin/*', async (c, next) => {
-    await next();
-    if (
-      !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) &&
-      c.res.status < 400 &&
-      c.get('user')?.id &&
-      !c.req.path.includes('/reviews/') &&
-      !c.req.path.includes('/users/') &&
-      !c.req.path.includes('/tickets/')
-    )
-      require('./domain/accounts/security').audit(
-        db,
-        c.get('user').id,
-        null,
-        'management.changed',
-        { method: c.req.method, path: c.req.path },
-      );
-  });
   const menuService = new MenuService(db, root);
-  const aboutAvatars = new AboutAvatarService(db);
-  mountAboutAvatarRoutes(app, aboutAvatars, requirePermission);
   dishStore.migrate(db);
   mountDishRoutes(app, db, attachAuthors);
   mountMenuRoutes(app, db);
@@ -274,5 +254,5 @@ module.exports = function createApp(root) {
   require('./routes/map')(app, { root });
   require('./routes/messages')(app, { requireLogin, db, requirePermission });
   app.notFound((c) => c.json({ error: 'not found' }, 404));
-  return { app, db, menuService, aboutAvatars };
+  return { app, db, menuService };
 };

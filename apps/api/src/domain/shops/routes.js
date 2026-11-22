@@ -1,4 +1,5 @@
 const { setHeaders, setContentType } = require('../../http');
+const { setPublicRevalidateHeaders } = require('../../http-cache');
 const { query } = require('../../../../../packages/db/src/client.ts');
 /* 三元坊必吃榜 · 路由（#6）
    - GET  /api/shops         公开：列表（类型筛选 + 排序）
@@ -45,7 +46,7 @@ function mountShopRoutes(app, db, options) {
   }
   const router = new Hono();
   router.use('*', async function (c, next) {
-    setHeaders(c, 'Cache-Control', 'no-store');
+    if (!['GET', 'HEAD'].includes(c.req.method)) setHeaders(c, 'Cache-Control', 'no-store');
     return next();
   });
   function fail(c, error) {
@@ -84,6 +85,53 @@ function mountShopRoutes(app, db, options) {
       return;
     }
     return next();
+  }
+  function attachUserEngagement(shops, userId, canInteractNow) {
+    if (!shops.length) return [];
+    if (userId === null || userId === undefined) {
+      return shops.map(function (shop) {
+        return Object.assign({}, shop, {
+          user_liked: false,
+          user_rating: null,
+          user_review_content: '',
+          can_interact: canInteractNow,
+        });
+      });
+    }
+    const ids = shops.map(function (shop) {
+      return shop.id;
+    });
+    const marks = ids
+      .map(function () {
+        return '?';
+      })
+      .join(',');
+    const likedSet = new Set(
+      query(db, `SELECT shop_id FROM shop_likes WHERE user_id = ? AND shop_id IN (${marks})`)
+        .all(userId, ...ids)
+        .map(function (row) {
+          return Number(row.shop_id);
+        }),
+    );
+    const reviewByShop = new Map(
+      query(
+        db,
+        `SELECT shop_id, rating, content FROM shop_reviews WHERE user_id = ? AND shop_id IN (${marks})`,
+      )
+        .all(userId, ...ids)
+        .map(function (row) {
+          return [Number(row.shop_id), row];
+        }),
+    );
+    return shops.map(function (shop) {
+      const review = reviewByShop.get(Number(shop.id));
+      return Object.assign({}, shop, {
+        user_liked: likedSet.has(Number(shop.id)),
+        user_rating: review ? review.rating : null,
+        user_review_content: review ? review.content || '' : '',
+        can_interact: canInteractNow,
+      });
+    });
   }
   function attachEngagement(shops, userId) {
     if (!shops.length) return [];
@@ -128,6 +176,7 @@ function mountShopRoutes(app, db, options) {
     });
   }
   function meta(c) {
+    setPublicRevalidateHeaders(c, true);
     const config = store.loadConfig(root);
     c.res = c.json({
       types: store.types(db),
@@ -163,33 +212,62 @@ function mountShopRoutes(app, db, options) {
   router.get('/shops/meta', authenticate, function (c) {
     meta(c);
   });
+  router.get('/shops/map-points', function (c) {
+    try {
+      setPublicRevalidateHeaders(c, false);
+      const q = c.req.query();
+      const result = store.mapPoints(db, {
+        type: q.type,
+        q: q.q,
+        distance_min_m: q.distance_min_m,
+        distance_max_m: q.distance_max_m,
+        walk_min: q.walk_min,
+        walk_max: q.walk_max,
+        likes_min: q.likes_min,
+        likes_max: q.likes_max,
+        reviews_min: q.reviews_min,
+        reviews_max: q.reviews_max,
+        rating_min: q.rating_min,
+        rating_max: q.rating_max,
+      });
+      c.res = c.json(result);
+    } catch (error) {
+      fail(c, error);
+    }
+  });
   router.get('/shops', authenticate, function (c) {
     try {
+      setPublicRevalidateHeaders(c, true);
+      const q = c.req.query();
       const result = store.list(db, {
-        type: c.req.query().type,
-        sort: c.req.query().sort,
-        order: c.req.query().order,
-        q: c.req.query().q,
-        distance_min_m: c.req.query().distance_min_m,
-        distance_max_m: c.req.query().distance_max_m,
-        walk_min: c.req.query().walk_min,
-        walk_max: c.req.query().walk_max,
-        likes_min: c.req.query().likes_min,
-        likes_max: c.req.query().likes_max,
-        reviews_min: c.req.query().reviews_min,
-        reviews_max: c.req.query().reviews_max,
-        rating_min: c.req.query().rating_min,
-        rating_max: c.req.query().rating_max,
+        type: q.type,
+        sort: q.sort,
+        order: q.order,
+        q: q.q,
+        page: q.page,
+        limit: q.limit,
+        offset: q.offset,
+        distance_min_m: q.distance_min_m,
+        distance_max_m: q.distance_max_m,
+        walk_min: q.walk_min,
+        walk_max: q.walk_max,
+        likes_min: q.likes_min,
+        likes_max: q.likes_max,
+        reviews_min: q.reviews_min,
+        reviews_max: q.reviews_max,
+        rating_min: q.rating_min,
+        rating_max: q.rating_max,
       });
       const config = store.loadConfig(root);
       const canInteractNow = canInteract(c);
       c.res = c.json({
-        shops: attachEngagement(result.shops, c.get('user') && c.get('user').id).map(
-          function (shop) {
-            return Object.assign(shop, { can_interact: canInteractNow });
-          },
+        shops: attachUserEngagement(
+          result.shops,
+          c.get('user') && c.get('user').id,
+          canInteractNow,
         ),
         total: result.total,
+        ...(result.page !== undefined ? { page: result.page, limit: result.limit } : {}),
         type: result.type || '全部',
         sort: result.sort,
         order: result.order,
@@ -273,11 +351,11 @@ function mountShopRoutes(app, db, options) {
     const cacheKey = [lat, lng, zoom].join(',');
     const now = Date.now();
     const cached = staticMapCache.get(cacheKey);
-    if (cached && now - cached.createdAt < 10 * 60 * 1000) {
+    if (cached && now - cached.createdAt < 30 * 60 * 1000) {
       staticMapCache.delete(cacheKey);
       staticMapCache.set(cacheKey, cached);
       setContentType(c, 'png');
-      setHeaders(c, 'Cache-Control', 'public, max-age=300');
+      setHeaders(c, 'Cache-Control', 'public, max-age=1800');
       c.res = c.body(cached.data);
       return;
     }
@@ -299,9 +377,9 @@ function mountShopRoutes(app, db, options) {
         return;
       }
       staticMapCache.set(cacheKey, { data: image, createdAt: now });
-      while (staticMapCache.size > 32) staticMapCache.delete(staticMapCache.keys().next().value);
+      while (staticMapCache.size > 128) staticMapCache.delete(staticMapCache.keys().next().value);
       setContentType(c, 'png');
-      setHeaders(c, 'Cache-Control', 'public, max-age=300');
+      setHeaders(c, 'Cache-Control', 'public, max-age=1800');
       c.res = c.body(image);
     } catch (error) {
       // Do not log the upstream URL: it contains the server-only map key.
@@ -309,6 +387,7 @@ function mountShopRoutes(app, db, options) {
     }
   });
   router.get('/shops/:id', authenticate, function (c) {
+    setPublicRevalidateHeaders(c, true);
     const id = intParam(c.req.param().id);
     if (id === null) {
       c.res = c.json({ error: 'shop not found', message: '店铺不存在或已被删除' }, 404);
@@ -325,6 +404,7 @@ function mountShopRoutes(app, db, options) {
     c.res = c.json({ shop: enriched, can_interact: canInteractNow });
   });
   router.get('/shops/:id/reviews', authenticate, function (c) {
+    setPublicRevalidateHeaders(c, true);
     const id = intParam(c.req.param().id);
     if (id === null || !store.get(db, id)) {
       c.res = c.json({ error: 'shop not found', message: '店铺不存在或已被删除' }, 404);

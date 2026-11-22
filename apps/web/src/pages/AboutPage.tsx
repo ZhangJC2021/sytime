@@ -1,4 +1,4 @@
-import { aboutAvatarSource, aboutTeams as teams, type AboutMember } from '@sytime/shared';
+import { aboutTeams as teams, type AboutMember } from '@sytime/shared';
 import { useState } from 'react';
 import './AboutPage.css';
 
@@ -66,11 +66,7 @@ function TeamAvatar({ src }: { src: string }) {
   );
 }
 function MemberAvatar({ member }: { member: AboutMember }) {
-  const source = aboutAvatarSource(member);
-  if (!source) return null;
-  const src =
-    source.kind === 'local' ? source.url : `/api/about/avatars/${encodeURIComponent(member.name)}`;
-  return <TeamAvatar key={src} src={src} />;
+  return member.avatar ? <TeamAvatar key={member.avatar} src={member.avatar} /> : null;
 }
 function ProfileLink({ member }: { member: AboutMember }) {
   const username = member.github?.trim();

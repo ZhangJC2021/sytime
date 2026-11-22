@@ -33,6 +33,29 @@ test('账号与审核：角色、私密审核、通知与会话撤销', async (t
   const admin = await account('admin_fixture', 'admin');
   const alice = await account('alice');
   const bob = await account('bob');
+  await t.test('操作记录仅运营者可读；用户管理按角色隐藏运营者', async () => {
+    assert.equal((await api('/api/admin/audit', { token: admin.token })).status, 403);
+    const audit = await api('/api/admin/audit', { token: operator.token });
+    assert.equal(audit.status, 200);
+    assert.deepEqual(audit.data.events, []);
+    assert.equal(audit.data.total, 0);
+    const all = (await api('/api/admin/users', { token: operator.token })).data;
+    const visible = (await api('/api/admin/users', { token: admin.token })).data;
+    assert.ok(all.users.some((u) => u.id === operator.id));
+    assert.ok(visible.users.every((u) => u.role !== 'operator'));
+    assert.equal(visible.total, all.total - 1);
+    for (const search of [operator.username, operator.id, 'fixture']) {
+      const result = (await api(`/api/admin/users?search=${search}`, { token: admin.token })).data;
+      assert.ok(result.users.every((u) => u.role !== 'operator'));
+      if (search !== 'fixture') assert.equal(result.total, 0);
+    }
+    const paged = (await api('/api/admin/users?limit=1&offset=1', { token: admin.token })).data;
+    assert.equal(paged.total, visible.total);
+    assert.deepEqual(paged.users, visible.users.slice(1, 2));
+    assert.equal((await api(`/api/admin/users/${operator.id}`, { token: admin.token })).status, 404);
+    assert.equal((await api(`/api/admin/users/${operator.id}`, { token: operator.token })).status, 200);
+    assert.equal((await api(`/api/admin/users/${alice.id}`, { token: admin.token })).status, 200);
+  });
   await t.test('管理员不能管理同级、运营者或自己；不能任意授予学生、管理员', async () => {
     for (const user of [admin, operator])
       assert.equal(
@@ -131,12 +154,25 @@ test('账号与审核：角色、私密审核、通知与会话撤销', async (t
     const url = (await api(`/api/users/${alice.id}/profile`)).data.user.avatar_url;
     assert.match(url, /^\/uploads\/approved\//);
     assert.ok(fs.existsSync(path.join(f.root, url)));
-    assert.equal(
-      JSON.parse(
-        query(db, 'SELECT payload FROM moderation_requests WHERE id=?').get(avatar.data.id).payload,
-      ).image_data,
-      undefined,
+    const storedPayload = JSON.parse(
+      query(db, 'SELECT payload FROM moderation_requests WHERE id=?').get(avatar.data.id).payload,
     );
+    assert.equal(storedPayload.image_data, undefined);
+    assert.equal(storedPayload.image_url, url);
+    const approvedDetail = await api(`/api/admin/reviews/${avatar.data.id}`, { token: admin.token });
+    assert.equal(approvedDetail.data.request.payload.image_url, url);
+    assert.equal(approvedDetail.data.request.reviewer_username, admin.username);
+    assert.ok(approvedDetail.data.request.reviewer_nickname);
+    const allList = await api('/api/admin/reviews?status=all&sort=oldest&q=alice', {
+      token: admin.token,
+    });
+    assert.equal(allList.status, 200);
+    assert.ok(allList.data.status_counts.approved >= 1);
+    assert.ok(allList.data.kind_counts.avatar >= 1);
+    const avatarRow = allList.data.requests.find((item) => item.id === avatar.data.id);
+    assert.ok(avatarRow);
+    assert.equal(avatarRow.preview.image_url, url);
+    assert.equal(avatarRow.reviewer_username, admin.username);
   });
   await t.test(
     '菜品、店铺、评价先审后发，店铺每日 10 个含撤回/拒绝；修改保留已批准版本',
@@ -476,7 +512,7 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
     (m) => m.title === '工单收到回复',
   );
   assert.equal(reply.read, false);
-  assert.equal(reply.target.url, '/settings.html#tickets');
+  assert.equal(reply.target.url, `/ticket.html?id=${ticket.data.ticket.id}`);
   // Upgrade the previous unlinked notification format without treating a result as read.
   const legacyTime = Math.floor(Date.now() / 1000) - 120;
   query(db, 'UPDATE moderation_requests SET created_at=?,reviewed_at=? WHERE id=?').run(
@@ -509,4 +545,79 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
   assert.ok(query(db, 'SELECT read_at FROM messages WHERE id=?').get(pending.id).read_at === null);
   await api('/api/messages/unread-count', { token: otherStaff.token });
   assert.ok(query(db, 'SELECT read_at FROM messages WHERE id=?').get(pending.id).read_at !== null);
+});
+
+test('管理审计：过滤日常行为、兼容历史、脱敏和分页筛选', async t => {
+  const { api, db, account } = await fixture(t);
+  const op = await account('audit_operator', 'operator');
+  const user = await account('audit_user');
+  const { audit } = require('../apps/api/src/domain/accounts/security');
+  for (const action of ['session.created', 'password.changed', 'submission.created', 'submission.withdrawn', 'ticket.created', 'account.sso_created'])
+    audit(db, user.id, user.id, action);
+  audit(db, op.id, user.id, 'account.ban', { reason: '违规', allow_appeal: 0, password: 'secret_password', token: 'secret_token', payload: { image_data: 'secret_image' } });
+  audit(db, op.id, null, 'wiki.folder.created', { id: 88, name: '目录' });
+  audit(db, op.id, null, 'management.changed', { method: 'POST', path: '/api/admin/wiki/folders' });
+  audit(db, op.id, null, 'management.changed', { method: 'DELETE', path: '/api/admin/titles/99' });
+  // Historical malformed metadata must not break the entire audit page.
+  query(db, "INSERT INTO account_audit(action,detail) VALUES('management.changed','invalid json')").run();
+  query(db, "UPDATE users SET username='renamed_operator' WHERE id=?").run(op.id);
+  let result = await api('/api/admin/audit?limit=2', { token: op.token });
+  assert.equal(result.status, 200);
+  assert.equal(result.data.total, 3);
+  assert.equal(result.data.events.length, 2);
+  assert.equal(result.data.events[0].action_label, '删除头衔（历史）');
+  assert.equal(result.data.events[0].object_label, '头衔 #99');
+  assert.match(result.data.events[0].detail, /未记录/);
+  const page = await api('/api/admin/audit?limit=2&offset=2', { token: op.token });
+  assert.equal(page.data.events[0].actor_name, op.username);
+  assert.equal(page.data.events[0].actor_id, op.id);
+  assert.match(page.data.events[0].detail, /允许申诉：否/);
+  assert.doesNotMatch(JSON.stringify(page.data), /secret_|image_data|password/);
+  result = await api('/api/admin/audit?category=wiki', { token: op.token });
+  assert.equal(result.data.total, 1);
+  assert.equal(result.data.events[0].object_label, 'Wiki 文件夹 #88「目录」');
+  assert.equal((await api('/api/admin/audit?category=titles', { token: op.token })).data.total, 1);
+  assert.equal((await api('/api/admin/audit?category=bad', { token: op.token })).status, 422);
+  assert.equal((await api('/api/admin/audit', { token: user.token })).status, 403);
+});
+
+test('管理审计：头衔、公告、通知、横幅和 Wiki 精确记账并随事务回滚', async t => {
+  const { api, db, account } = await fixture(t);
+  const op = await account('audit_writes_operator', 'operator');
+  const user = await account('audit_writes_user');
+  const write = (url, method, body) => api(url, { method, body, token: op.token });
+  const events = async category => (await api('/api/admin/audit?limit=100&category=' + category, { token: op.token })).data.events;
+  const title = await write('/api/admin/titles', 'POST', { name: '审计头衔', hue: 'teal' });
+  assert.equal(title.status, 201);
+  const id = title.data.title.id;
+  assert.equal((await write(`/api/admin/titles/${id}`, 'PUT', { name: '改名头衔' })).status, 200);
+  for (let i=0;i<2;i++) assert.equal((await write(`/api/admin/users/${user.id}/titles`, 'POST', { title_id: id })).status, 200);
+  assert.equal((await write(`/api/admin/users/${user.id}/titles/${id}`, 'DELETE')).status, 200);
+  assert.equal((await write(`/api/admin/users/${user.id}/titles/custom`, 'POST', { name: '专属审计', hue: 'teal' })).status, 201);
+  assert.equal((await write(`/api/admin/users/${user.id}/titles/custom`, 'POST', { name: '专属审计', hue: 'rose' })).status, 201);
+  assert.equal((await write(`/api/admin/titles/${id}`, 'DELETE')).status, 200);
+  const titles = await events('titles');
+  assert.deepEqual(titles.map(e => e.action), ['title.deleted', 'title.exclusive_updated', 'title.exclusive_created', 'title.revoked', 'title.granted', 'title.updated', 'title.created']);
+  assert.match(titles.find(e => e.action === 'title.updated').detail, /审计头衔 → 改名头衔/);
+  assert.equal(titles.find(e => e.action === 'title.granted').target_id, user.id);
+  assert.match(titles[0].object_label, /改名头衔/);
+  const announcement = await write('/api/admin/announcements', 'POST', { title: '审计公告', content: '正文' });
+  assert.equal(announcement.status, 201);
+  assert.equal((await write(`/api/admin/announcements/${announcement.data.announcement.id}`, 'DELETE')).status, 200);
+  assert.equal((await write('/api/admin/settings/banner', 'PUT', { value: '审计横幅' })).status, 200);
+  assert.equal((await write('/api/admin/notifications', 'POST', { title: '审计通知', body: '通知正文', important: true })).status, 201);
+  assert.deepEqual((await events('content')).map(e => e.action), ['notification.sent', 'banner.updated', 'announcement.deleted', 'announcement.created']);
+  assert.equal((await write('/api/admin/wiki/folders', 'POST', { name: '审计文件夹' })).status, 200);
+  assert.equal((await events('wiki')).length, 1);
+  const before = query(db, 'SELECT count(*) n FROM account_audit').get().n;
+  db.$client.exec("CREATE TRIGGER audit_failure BEFORE INSERT ON account_audit BEGIN SELECT RAISE(ABORT,'audit unavailable'); END");
+  assert.equal((await write('/api/admin/titles', 'POST', { name: '回滚头衔', hue: 'teal' })).status, 500);
+  assert.equal(query(db, "SELECT id FROM titles WHERE name='回滚头衔'").get(), undefined);
+  assert.equal((await write('/api/admin/announcements', 'POST', { title: '回滚公告', content: '正文' })).status, 500);
+  assert.equal(query(db, "SELECT id FROM announcements WHERE title='回滚公告'").get(), undefined);
+  assert.equal((await write('/api/admin/settings/banner', 'PUT', { value: '回滚横幅' })).status, 500);
+  assert.equal(query(db, "SELECT value FROM settings WHERE key='banner'").get().value, '审计横幅');
+  assert.equal((await write('/api/admin/notifications', 'POST', { title: '回滚通知', body: '正文' })).status, 500);
+  assert.equal(query(db, "SELECT id FROM messages WHERE title='回滚通知'").get(), undefined);
+  assert.equal(query(db, 'SELECT count(*) n FROM account_audit').get().n, before);
 });

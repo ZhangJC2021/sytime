@@ -53,6 +53,7 @@ export interface Title {
 }
 export interface User {
   auth_source?: 'local' | 'sso';
+  sso_sync_required?: number;
   id: number;
   username: string;
   nickname: string;

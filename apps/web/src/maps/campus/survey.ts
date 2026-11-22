@@ -1,14 +1,46 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 import { addAerialDistrict } from './aerial-model';
 import { addScanDistrict } from './scan-model';
-import { coordinate, createCampusModel, type PlanPoint, type Properties } from './model';
+import {
+  coordinate,
+  createCampusModel,
+  type PlanPoint,
+  type Properties,
+  type Surface,
+} from './model';
 
-const model = createCampusModel();
+const model = createCampusModel({ includeSurfaces: false });
 addScanDistrict(model);
 addAerialDistrict(model);
 
-const { features, footprints, surfaces } = model;
-export { coordinate, features, footprints, surfaces };
+const { features, footprints } = model;
+let cachedSurfaces: Surface[] | null = null;
+export function getSurfaces(): Surface[] {
+  if (!cachedSurfaces) {
+    const full = createCampusModel({ includeSurfaces: true });
+    addScanDistrict(full);
+    addAerialDistrict(full);
+    cachedSurfaces = full.surfaces;
+  }
+  return cachedSurfaces;
+}
+export const surfaces: Surface[] = new Proxy([] as Surface[], {
+  get(_target, prop) {
+    const actual = getSurfaces();
+    const value = Reflect.get(actual, prop, actual);
+    return typeof value === 'function' ? value.bind(actual) : value;
+  },
+  has(_target, prop) {
+    return Reflect.has(getSurfaces(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getSurfaces());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Reflect.getOwnPropertyDescriptor(getSurfaces(), prop);
+  },
+});
+export { coordinate, features, footprints };
 export type { SurveyFeature } from './model';
 
 const centers = new Map<string, PlanPoint>();

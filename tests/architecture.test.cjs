@@ -4,14 +4,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { Readable } = require("node:stream");
 const test = require("node:test");
 const sharp = require("sharp");
 const { createDatabase, query } = require("../packages/db/src/client.ts");
 const { migrateDatabase } = require("../packages/db/src/migrate.ts");
 const initialize = require("../apps/api/src/database.js");
-const { AboutAvatarService, mountAboutAvatarRoutes } = require("../apps/api/src/domain/about-avatars.js");
-const { aboutAvatarSource } = require("../packages/shared/src/about.ts");
+const { aboutTeams } = require("../packages/shared/src/about.ts");
 const { startApp } = require("./helpers/app-fixture.cjs");
 const root = path.resolve(__dirname, "..");
 
@@ -66,16 +64,8 @@ test("Hono checks current account authority even when a JWT remains valid", asyn
     query(db, "UPDATE users SET role='admin' WHERE id=?").run(login.user.id);
     const settings = body => app.api("/api/admin/settings/banner", { method: "PUT", token: login.token, body });
     assert.equal((await settings({ value: "authorized" })).status, 200);
-    const avatarPath = "/api/admin/settings/about-avatars";
-    const avatarSettings = body => app.api(avatarPath, { method: "PUT", token: login.token, body });
-    assert.equal((await app.api(avatarPath)).status, 401);
-    assert.deepEqual((await app.api(avatarPath, { token: login.token })).data, { intervalHours: 24 });
-    assert.equal((await avatarSettings({ intervalHours: 2.5 })).status, 400);
-    assert.deepEqual((await avatarSettings({ intervalHours: 12 })).data, { intervalHours: 12 });
-    assert.deepEqual((await app.api(avatarPath, { token: login.token })).data, { intervalHours: 12 });
     query(db, "UPDATE users SET role='user' WHERE id=?").run(login.user.id);
     assert.equal((await settings({ value: "should not change" })).status, 403);
-    assert.equal((await avatarSettings({ intervalHours: 18 })).status, 403);
     query(db, "UPDATE users SET status='banned' WHERE id=?").run(login.user.id);
     assert.equal((await app.api("/api/user/profile", { token: login.token })).status, 401);
     assert.equal((await settings({ value: "banned" })).status, 401);
@@ -90,59 +80,13 @@ test("Hono checks current account authority even when a JWT remains valid", asyn
   }
 });
 
-test("About avatar sources use one persistent schedule and preserve cached images on failure", async (context) => {
-  const db = createDatabase(":memory:");
-  context.after(() => db.$client.close());
-  initialize(db);
-  const github = { name: "GitHub 成员", role: "Engineer", github: "test-member", avatar: "" };
-  const custom = { ...github, name: "自定义成员", avatar: "https://example.com/custom.png" };
-  const local = { ...github, name: "站内成员", avatar: "img/local.png" };
-  const empty = { name: "无头像成员", role: "Engineer", avatar: "" };
-  assert.deepEqual(aboutAvatarSource(local), { kind: "local", url: "/img/local.png" });
-  assert.equal(aboutAvatarSource(empty), null);
-  assert.equal(aboutAvatarSource({ ...github, avatar: "/old/..//example.com/image.png" }), null);
-  const teams = [{ members: [github, custom, local, empty] }, { members: [github] }];
-  const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer();
-  const calls = [];
-  let fail = false;
-  const request = async (url) => {
-    calls.push(url.href);
-    const upstream = Readable.from(fail ? [] : [png]);
-    return Object.assign(upstream, { statusCode: fail ? 503 : 200, headers: {} });
-  };
-  const hour = 60 * 60 * 1000;
-  let now = 100 * hour;
-  context.mock.method(Date, "now", () => now);
-  context.mock.method(console, "warn", () => {});
-  const service = new AboutAvatarService(db, { teams, request });
-  const { Hono } = require("hono");
-  const app = new Hono();
-  mountAboutAvatarRoutes(app, service, () => (_context, next) => next());
-  const avatar = (member) => app.request(`/api/about/avatars/${encodeURIComponent(member.name)}`);
-  assert.equal((await avatar(github)).status, 404);
-  assert.equal(calls.length, 0);
-  service.start();
-  await service.close();
-  assert.deepEqual(calls, ["https://github.com/test-member.png?size=96", custom.avatar]);
-  const image = await avatar(custom);
-  assert.equal(image.headers.get("content-type"), "image/png");
-  assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width, 96);
-  assert.equal((await avatar(local)).status, 404);
-  assert.equal(calls.length, 2);
-
-  const restarted = new AboutAvatarService(db, { teams, request });
-  now += 23 * hour;
-  await restarted.refreshIfDue();
-  assert.equal(calls.length, 2);
-  now += hour;
-  fail = true;
-  await restarted.refreshIfDue();
-  assert.equal(calls.length, 4);
-  assert.equal((await avatar(custom)).status, 200);
-  now += 4 * hour;
-  restarted.start();
-  restarted.setIntervalHours(4);
-  await restarted.close();
-  assert.equal(calls.length, 6);
-  assert.equal(new AboutAvatarService(db, { teams, request }).intervalHours(), 4);
+test("Team avatars are bundled local images, including Zheng Zhiyun", async () => {
+  for (const member of aboutTeams.flatMap(team => team.members)) {
+    if (!member.avatar) continue;
+    assert.match(member.avatar, /^\/img\/team\/[\w-]+\.png$/);
+    const metadata = await sharp(path.join(root, "apps/web/public", member.avatar)).metadata();
+    assert.equal(metadata.format, "png");
+    assert.ok(metadata.width > 0 && metadata.height > 0);
+  }
+  assert.equal(aboutTeams[0].members.find(member => member.name === "郑智允").avatar, "/img/team/zheng-zhiyun.png");
 });

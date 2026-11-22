@@ -1,14 +1,17 @@
-import { aboutAvatarInterval, atLeast } from '@sytime/shared';
+import { atLeast } from '@sytime/shared';
+import './AdminPage.css';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { AdminReviews } from '../components/AdminReviews';
+import { AdminTickets } from '../components/AdminTickets';
+import { PersonLink } from '../components/PersonLink';
 import { AdminUsers } from '../components/AdminUsers';
 import { TitleManagement } from '../components/TitleManagement';
 import { WikiManagement } from '../components/WikiManagement';
-import { WikiDiff } from '../components/WikiMarkdown';
-import { reviewLabels, statusLabels, type Submission } from '../components/Submissions';
+import { reviewLabels } from '../components/Submissions';
 import {
   Confirm,
-  Dialog,
   Empty,
   ErrorState,
   Field,
@@ -46,10 +49,26 @@ export function AdminPage() {
 }
 function AdminWorkspace() {
   const { user } = useSession();
+  const navigate = useNavigate();
+  const visibleNav = nav.filter((n) => n.key !== 'audit' || user?.role === 'operator');
   const [panel, setPanel] = usePanel(
-    nav.map((n) => n.key),
+    visibleNav.map((n) => n.key),
     'overview',
   );
+  const openReviewKind = (kind?: string) => {
+    void navigate({
+      to: '.',
+      hash: 'reviews',
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        status: 'pending',
+        kind: kind || undefined,
+        request: undefined,
+      }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
   const overview = useQuery({
     ...endpoint<Overview>('/api/admin/overview'),
     enabled: atLeast(user?.role, 'admin'),
@@ -74,7 +93,7 @@ function AdminWorkspace() {
         </div>
         <span className="admin-nav-label">管理空间</span>
         <nav aria-label="后台管理导航">
-          {nav.map((n) => (
+          {visibleNav.map((n) => (
             <button
               key={n.key}
               aria-label={n.label}
@@ -86,6 +105,7 @@ function AdminWorkspace() {
               <Icon name={n.icon} />
               <span>{n.label}</span>
               {n.key === 'reviews' && !!overview.data?.pending && <b>{overview.data.pending}</b>}
+              {n.key === 'tickets' && !!overview.data?.tickets && <b>{overview.data.tickets}</b>}
             </button>
           ))}
         </nav>
@@ -112,13 +132,18 @@ function AdminWorkspace() {
         </header>
         <div className="admin-body">
           {panel === 'overview' ? (
-            <OverviewPanel query={overview} open={setPanel} />
+            <OverviewPanel
+              query={overview}
+              open={setPanel}
+              openReviewKind={openReviewKind}
+              canViewAudit={user?.role === 'operator'}
+            />
           ) : panel === 'reviews' ? (
-            <Reviews />
+            <AdminReviews />
           ) : panel === 'users' ? (
             <AdminUsers />
           ) : panel === 'tickets' ? (
-            <Tickets />
+            <AdminTickets />
           ) : panel === 'content' ? (
             <Content />
           ) : panel === 'wiki' ? (
@@ -136,9 +161,13 @@ function AdminWorkspace() {
 function OverviewPanel({
   query,
   open,
+  openReviewKind,
+  canViewAudit,
 }: {
   query: { data?: Overview; isPending: boolean; error: Error | null; refetch: () => unknown };
   open: (key: string) => void;
+  openReviewKind: (kind?: string) => void;
+  canViewAudit: boolean;
 }) {
   if (query.isPending) return <Loading />;
   if (query.error) return <ErrorState error={query.error} retry={query.refetch} />;
@@ -149,7 +178,7 @@ function OverviewPanel({
         <span className="admin-eyebrow">MODERATION & COMMUNITY</span>
         <h2>让每一次分享，都值得信赖。</h2>
         <p>在这里审核内容、处理反馈，并维护校园社区的账号安全。</p>
-        <button className="btn btn--primary" onClick={() => open('reviews')}>
+        <button className="btn btn--primary" onClick={() => openReviewKind()}>
           前往审核中心 <Icon name="arrow-right" />
         </button>
       </div>
@@ -157,7 +186,12 @@ function OverviewPanel({
         {[
           { label: '待审核申请', value: d.pending, icon: 'shield', key: 'reviews' },
           { label: '待处理工单', value: d.tickets, icon: 'clipboard', key: 'tickets' },
-          { label: '今日已处理', value: d.reviewed_today, icon: 'check', key: 'audit' },
+          {
+            label: '今日已处理',
+            value: d.reviewed_today,
+            icon: 'check',
+            key: canViewAudit ? 'audit' : 'reviews',
+          },
           { label: '社区账号', value: d.users, icon: 'users', key: 'users' },
         ].map((m) => (
           <button className="admin-metric" key={m.label} onClick={() => open(m.key)}>
@@ -179,13 +213,7 @@ function OverviewPanel({
         </div>
         <div className="admin-queue-grid">
           {Object.entries(reviewLabels).map(([kind, label]) => (
-            <button
-              key={kind}
-              onClick={() => {
-                location.hash = 'reviews';
-                open('reviews');
-              }}
-            >
+            <button key={kind} type="button" onClick={() => openReviewKind(kind)}>
               <span>{label}</span>
               <strong>{d.counts.find((r) => r.kind === kind)?.count || 0}</strong>
             </button>
@@ -214,325 +242,6 @@ function useAction() {
     onError: (e) => toast(e.message, 'error'),
   });
 }
-function Reviews() {
-  const { user } = useSession();
-  const [kind, setKind] = useState('');
-  const [status, setStatus] = useState('pending');
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<number | null>(
-    () => Number(new URLSearchParams(location.search).get('request')) || null,
-  );
-  const [reason, setReason] = useState('');
-  const [confirm, setConfirm] = useState<'approve' | 'reject' | null>(null);
-  const query = useQuery(
-    endpoint<{ requests: Submission[]; total: number }>(
-      `/api/admin/reviews?status=${status}&kind=${kind}&offset=${page * 20}`,
-    ),
-  );
-  const detail = useQuery({
-    ...endpoint<{ request: Submission }>(`/api/admin/reviews/${selected}`),
-    enabled: selected !== null,
-  });
-  const action = useAction();
-  const request = detail.data?.request;
-  const decision = (value: 'approve' | 'reject') =>
-    action.mutate(
-      { path: `/api/admin/reviews/${selected}/decision`, body: { decision: value, reason } },
-      {
-        onSuccess: () => {
-          setSelected(null);
-          setConfirm(null);
-          setReason('');
-        },
-      },
-    );
-  return (
-    <section className="admin-panel">
-      <div className="admin-panel__head">
-        <div>
-          <h2>统一审核队列</h2>
-          <p>资料、内容与申诉在此处理；不能审核自己的申请。</p>
-        </div>
-        <strong>{query.data?.total || 0} 项</strong>
-      </div>
-      <div className="admin-toolbar">
-        <label>
-          类型
-          <select
-            className="select"
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">全部类型</option>
-            {Object.entries(reviewLabels).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          状态
-          <select
-            className="select"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(0);
-            }}
-          >
-            {Object.entries(statusLabels).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {query.isPending ? (
-        <Loading />
-      ) : query.error ? (
-        <ErrorState error={query.error} retry={query.refetch} />
-      ) : query.data?.requests.length ? (
-        <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="数据表格">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                {['申请', '申请人', '提交时间', '状态', '操作'].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {query.data.requests.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <strong>{reviewLabels[r.kind]}</strong>
-                    <small>#{r.id}</small>
-                  </td>
-                  <td>{r.username}</td>
-                  <td>{formatTime(r.created_at)}</td>
-                  <td>
-                    <span className={`review-status review-status--${r.status}`}>
-                      {statusLabels[r.status]}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() => {
-                        setSelected(r.id);
-                        setReason('');
-                      }}
-                    >
-                      查看详情
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <Empty title="当前没有申请" description="新的申请会出现在这里。" />
-      )}
-      <Pagination page={page} total={query.data?.total || 0} setPage={setPage} />
-      {selected !== null && (
-        <Dialog
-          className={confirm ? 'dialog--confirm' : 'dialog--wide'}
-          id="reviewDetail"
-          title={confirm ? (confirm === 'approve' ? '确认通过申请' : '确认不通过') : '审核申请'}
-          onClose={() => {
-            if (action.isPending) return;
-            if (confirm) setConfirm(null);
-            else setSelected(null);
-          }}
-        >
-          {confirm ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!action.isPending) decision(confirm);
-              }}
-            >
-              <div className="dialog__body stack">
-                <p>
-                  {reviewLabels[request?.kind || '']} #{selected} · {request?.username}
-                </p>
-                <p>
-                  {confirm === 'approve'
-                    ? '通过后申请立即生效，并向申请人发送结果通知。'
-                    : '申请将不予发布，并向申请人发送以下原因。'}
-                </p>
-                {reason && <p className="callout prose">{reason}</p>}
-                {action.error && (
-                  <p role="alert" className="field__error">
-                    {action.error.message}
-                  </p>
-                )}
-              </div>
-              <div className="dialog__foot">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={action.isPending}
-                  autoFocus
-                  onClick={() => setConfirm(null)}
-                >
-                  返回检查
-                </button>
-                <button
-                  type="submit"
-                  className={`btn btn--${confirm === 'approve' ? 'primary' : 'danger'}`}
-                  disabled={action.isPending}
-                >
-                  {action.isPending ? '处理中…' : confirm === 'approve' ? '确认通过' : '确认不通过'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="dialog__body stack">
-              {detail.isPending ? (
-                <Loading />
-              ) : detail.error ? (
-                <ErrorState error={detail.error} retry={detail.refetch} />
-              ) : (
-                request && (
-                  <>
-                    <div className="row">
-                      <strong>
-                        {reviewLabels[request.kind]} #{request.id}
-                      </strong>
-                      <span className={`review-status review-status--${request.status}`}>
-                        {statusLabels[request.status]}
-                      </span>
-                    </div>
-                    <p>
-                      {request.username} · {formatTime(request.created_at)}
-                    </p>
-                    <Payload payload={request.payload} />
-                    {request.reason && <p className="callout">处理说明：{request.reason}</p>}
-                    {request.reviewed_at && (
-                      <p className="u-muted">
-                        处理时间：{formatTime(request.reviewed_at)} · 审核人 #{request.reviewer_id}
-                      </p>
-                    )}
-                    {request.status === 'pending' && (
-                      <>
-                        <Field label="处理说明（拒绝时必填）">
-                          <textarea
-                            className="textarea"
-                            maxLength={500}
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                          />
-                        </Field>
-                        <p className="field__hint">结果会通知申请人。</p>
-                        <div className="row">
-                          <button
-                            className="btn"
-                            disabled={
-                              action.isPending || !reason.trim() || request.user_id === user?.id
-                            }
-                            onClick={() => setConfirm('reject')}
-                          >
-                            拒绝申请
-                          </button>
-                          <button
-                            className="btn btn--primary"
-                            disabled={action.isPending || request.user_id === user?.id}
-                            onClick={() => setConfirm('approve')}
-                          >
-                            审核通过
-                          </button>
-                        </div>
-                        {request.user_id === user?.id && (
-                          <p className="field__error">请由其他管理员处理你的申请。</p>
-                        )}
-                      </>
-                    )}
-                  </>
-                )
-              )}
-            </div>
-          )}
-        </Dialog>
-      )}
-    </section>
-  );
-}
-const fields: Record<string, string> = {
-  extra_info: '补充信息',
-  value: '申请内容',
-  name: '名称',
-  dish_id: '菜品编号',
-  shop_id: '店铺编号',
-  rating: '评分',
-  comment: '评论',
-  content: '评论',
-  appeal_reason: '申诉理由',
-  address: '地址',
-  location_note: '位置说明',
-  dianping_url: '点评链接',
-  type: '店铺类型',
-  lat: '纬度',
-  lng: '经度',
-  campus_distance_m: '距学校 / 米',
-  campus_walk_min: '步行 / 分钟',
-  metro_station: '地铁站',
-  metro_exit: '出口',
-  metro_distance_m: '距地铁 / 米',
-  metro_walk_min: '步行 / 分钟',
-  guests: '就餐人数',
-  total_price: '总价',
-};
-function Payload({ payload }: { payload: Record<string, unknown> }) {
-  if (typeof payload.markdown === 'string')
-    return (
-      <div className="stack">
-        <p>标题：{String(payload.title)}</p>
-        <p>归属文件夹：{String(payload.folder_path)}</p>
-        <p>别名：{String(payload.aliases || '')}</p>
-        <p>编辑摘要：{String(payload.summary)}</p>
-        <p>参考来源：{String(payload.sources || '')}</p>
-        <WikiDiff before={String(payload.before_markdown || '')} after={payload.markdown} />
-        {Array.isArray(payload.images) &&
-          payload.images.map((id) => (
-            <img
-              key={String(id)}
-              className="admin-review-image"
-              src={`/api/wiki/images/${id}`}
-              alt="待审核 Wiki 配图"
-            />
-          ))}
-      </div>
-    );
-  return (
-    <>
-      <dl className="admin-detail">
-        {Object.entries(payload)
-          .filter(([key, value]) => !['image_data', 'image_url'].includes(key) && value != null)
-          .map(([k, v]) => (
-            <div key={k}>
-              <dt>{fields[k] || k}</dt>
-              <dd>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>
-            </div>
-          ))}
-      </dl>
-      {!!(payload.image_data || payload.image_url) && (
-        <img
-          className="admin-review-image"
-          src={String(payload.image_data || payload.image_url)}
-          alt="待审核图片"
-        />
-      )}
-    </>
-  );
-}
 export function Pagination({
   page,
   total,
@@ -559,110 +268,6 @@ export function Pagination({
       </button>
     </div>
   ) : null;
-}
-function Tickets() {
-  const query = useQuery(
-    endpoint<{
-      tickets: {
-        id: number;
-        title: string;
-        content: string;
-        username: string;
-        status: string;
-        reply_content: string;
-        visibility: string;
-      }[];
-    }>('/api/admin/tickets'),
-  );
-  const action = useAction();
-  return (
-    <section className="admin-panel">
-      <div className="admin-panel__head">
-        <h2>用户反馈</h2>
-        <p>仅显示当前角色可见的工单。</p>
-      </div>
-      {query.isPending ? (
-        <Loading />
-      ) : query.error ? (
-        <ErrorState error={query.error} retry={query.refetch} />
-      ) : query.data?.tickets.length ? (
-        query.data.tickets.map((t) => (
-          <article className="admin-ticket" key={t.id}>
-            <div className="row">
-              <h3>{t.title}</h3>
-              <span className="review-status">{t.status === 'pending' ? '待回复' : '已回复'}</span>
-            </div>
-            <p className="u-muted">
-              #{t.id} · {t.username} · {t.visibility === 'operator' ? '仅运营者' : '管理员可见'}
-            </p>
-            <p className="prose">{t.content}</p>
-            {t.reply_content ? (
-              <blockquote>{t.reply_content}</blockquote>
-            ) : (
-              <form
-                className="form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  action.mutate({
-                    path: '/api/admin/tickets/reply',
-                    method: 'PUT',
-                    body: { id: t.id, reply: formValues(e.currentTarget).reply },
-                  });
-                }}
-              >
-                <Field label="回复内容">
-                  <textarea name="reply" className="textarea" required maxLength={2000} />
-                </Field>
-                <Submit pending={action.isPending}>回复并通知用户</Submit>
-              </form>
-            )}
-          </article>
-        ))
-      ) : (
-        <Empty title="暂无工单" />
-      )}
-    </section>
-  );
-}
-function AboutAvatarSettings() {
-  const path = '/api/admin/settings/about-avatars';
-  const settings = useQuery(endpoint<{ intervalHours: number }>(path));
-  const action = useAction();
-  return (
-    <section className="admin-panel">
-      <div className="admin-panel__head">
-        <h2>团队头像设置</h2>
-      </div>
-      {settings.isPending ? (
-        <Loading />
-      ) : settings.error ? (
-        <ErrorState error={settings.error} retry={settings.refetch} />
-      ) : (
-        <form
-          className="form admin-content-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const { intervalHours } = formValues(event.currentTarget);
-            action.mutate({ path, method: 'PUT', body: { intervalHours: Number(intervalHours) } });
-          }}
-        >
-          <Field label="远程头像同步间隔（小时）">
-            <input
-              key={settings.data?.intervalHours}
-              className="input"
-              name="intervalHours"
-              type="number"
-              min={aboutAvatarInterval.min}
-              max={aboutAvatarInterval.max}
-              defaultValue={settings.data?.intervalHours}
-              required
-            />
-          </Field>
-          <Submit pending={action.isPending}>保存设置</Submit>
-        </form>
-      )}
-    </section>
-  );
 }
 function Content() {
   const action = useAction();
@@ -707,7 +312,6 @@ function Content() {
         </Field>,
         'PUT',
       )}
-      <AboutAvatarSettings />
       {form(
         '发布公告',
         '/api/admin/announcements',
@@ -770,35 +374,78 @@ function Content() {
 }
 function Audit() {
   const [page, setPage] = useState(0);
+  const [category, setCategory] = useState('');
   const query = useQuery(
     endpoint<{
       events: {
         id: number;
         actor_name: string;
+        actor_id: number | null;
+        target_id: number | null;
+        action_label: string;
+        object_label: string;
+        result: string;
         target_name: string;
         action: string;
         created_at: number;
         detail: string;
       }[];
       total: number;
-    }>(`/api/admin/audit?offset=${page * 20}`),
+    }>(`/api/admin/audit?offset=${page * 20}&category=${category}`),
   );
   return (
-    <section className="admin-panel">
+    <section className="admin-panel admin-audit">
       <div className="admin-panel__head">
-        <h2>可追溯的管理记录</h2>
-        <span>按时间倒序</span>
+        <div>
+          <h2>可追溯的管理记录</h2>
+          <p>已生效的管理操作，按时间倒序展示。</p>
+        </div>
+        <button className="btn btn--sm" disabled={query.isFetching} onClick={() => query.refetch()}>
+          刷新
+        </button>
+      </div>
+
+      <div className="admin-toolbar">
+        <label>
+          记录分类
+          <select
+            className="select"
+            value={category}
+            onChange={(event) => {
+              setCategory(event.target.value);
+              setPage(0);
+            }}
+          >
+            {(
+              [
+                ['', '全部'],
+                ['accounts', '账号'],
+                ['reviews', '审核'],
+                ['content', '站点内容'],
+                ['wiki', 'Wiki'],
+                ['titles', '头衔'],
+                ['tickets', '工单'],
+              ] as const
+            ).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {query.isPending ? (
         <Loading />
       ) : query.error ? (
         <ErrorState error={query.error} retry={query.refetch} />
+      ) : !query.data?.events.length ? (
+        <Empty title="暂无操作记录" description="当前分类下还没有管理操作。" />
       ) : (
         <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="数据表格">
-          <table className="admin-table">
+          <table className="admin-table admin-audit__table">
             <thead>
               <tr>
-                {['时间', '操作者', '动作', '对象', '详情'].map((h) => (
+                {['时间', '操作者', '动作', '对象', '结果', '详情'].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
@@ -806,12 +453,25 @@ function Audit() {
             <tbody>
               {query.data?.events.map((e) => (
                 <tr key={e.id}>
-                  <td>{formatTime(e.created_at)}</td>
-                  <td>{e.actor_name || '系统'}</td>
-                  <td>{e.action}</td>
-                  <td>{e.target_name || '—'}</td>
-                  <td>
-                    <code>{e.detail}</code>
+                  <td data-label="时间">{formatTime(e.created_at)}</td>
+                  <td data-label="操作者">
+                    <PersonLink id={e.actor_id}>{e.actor_name}</PersonLink>
+                    {e.actor_id ? ` #${e.actor_id}` : ''}
+                  </td>
+                  <td data-label="动作">{e.action_label}</td>
+                  <td data-label="对象">
+                    {e.object_label}
+                    {e.target_id && (
+                      <div className="muted">
+                        关联账号：
+                        <PersonLink id={e.target_id}>{e.target_name || '已删除账号'}</PersonLink> #
+                        {e.target_id}
+                      </div>
+                    )}
+                  </td>
+                  <td data-label="结果">{e.result}</td>
+                  <td data-label="详情">
+                    <span className="admin-audit__detail">{e.detail}</span>
                   </td>
                 </tr>
               ))}

@@ -1,22 +1,42 @@
 import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import 'dotenv/config';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import createApp from './app.js';
+import { createHtmlShellResponder, createStaticHandler } from './http-cache.js';
 const root = path.resolve(process.env.APP_ROOT || process.cwd());
-const { app, db, menuService, aboutAvatars } = createApp(root);
+const { app, db, menuService } = createApp(root);
 const webRoot = path.join(root, 'apps/web/dist');
 app.all('/api', (c) => c.json({ error: 'not found' }, 404));
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
-app.get(
+app.on(
+  ['GET', 'HEAD'],
   '/uploads/*',
-  serveStatic({
+  createStaticHandler({
     root: path.join(root, 'uploads'),
     rewriteRequestPath: (p) => p.replace(/^\/uploads/, ''),
+    cacheControl: (reqPath) =>
+      reqPath.startsWith('/uploads/approved/') ||
+      reqPath.startsWith('/uploads/shops/') ||
+      reqPath.startsWith('/uploads/weekly/')
+        ? 'public, max-age=2592000, immutable'
+        : 'public, max-age=604800, stale-while-revalidate=86400',
   }),
 );
-app.get('*', serveStatic({ root: webRoot }));
+app.on(
+  ['GET', 'HEAD'],
+  '*',
+  createStaticHandler({
+    root: webRoot,
+    cacheControl: (reqPath, hasVersion) => {
+      if (reqPath.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+      if (reqPath.endsWith('.html')) return 'no-cache';
+      if (hasVersion) return 'public, max-age=31536000, immutable';
+      if (reqPath.startsWith('/fonts/') || reqPath.startsWith('/vendor/'))
+        return 'public, max-age=2592000, stale-while-revalidate=86400';
+      return 'public, max-age=604800, stale-while-revalidate=86400';
+    },
+  }),
+);
 const pages = new Set([
   '/',
   ...[
@@ -36,6 +56,7 @@ const pages = new Set([
     'inbox',
     'profile',
     'settings',
+    'ticket',
     'user',
     'admin',
     'login',
@@ -43,14 +64,14 @@ const pages = new Set([
     '404',
   ].map((x) => `/${x}.html`),
 ]);
-app.get('*', async (c) => {
+const respondHtml = createHtmlShellResponder(path.join(webRoot, 'index.html'));
+app.on(['GET', 'HEAD'], '*', async (c) => {
   if (
     c.req.path.startsWith('/uploads/') ||
     c.req.path.split('/').some((part) => part.startsWith('.'))
   )
     return c.notFound();
-  const html = await fs.readFile(path.join(webRoot, 'index.html'), 'utf8');
-  return c.html(html, pages.has(c.req.path) ? 200 : 404);
+  return respondHtml(c, pages.has(c.req.path) ? 200 : 404);
 });
 app.onError((error, c) => {
   console.error('[api]', error.message);
@@ -64,13 +85,12 @@ app.onError((error, c) => {
 const server = serve({ fetch: app.fetch, port: Number(process.env.PORT || 3000) }, () => {
   console.log(`Campus map running at http://localhost:${process.env.PORT || 3000}`);
   menuService.start();
-  aboutAvatars.start();
 });
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
-  await Promise.all([menuService.close(), aboutAvatars.close()]);
+  await menuService.close();
   server.close(() => {
     db.$client.close();
   });

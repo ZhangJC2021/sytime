@@ -22,9 +22,10 @@ export async function mountCampus(
 ) {
   setWorkerUrl(workerUrl);
   const meshes = campusSurfaces();
+  let experimentalSurveyLoaded = initialMode === 'experimental';
   const map = new Map({
     container: host,
-    style: makeStyle(),
+    style: makeStyle({ experimentalData: experimentalSurveyLoaded }),
     center: centers.get('daoshan'),
     zoom: 17,
     pitch: initialMode === '2d' ? 0 : initialMode === 'experimental' ? 42 : overviewPitch,
@@ -144,7 +145,7 @@ export async function mountCampus(
   for (const name of ['书院巷', '人民路', '蔚然大道'])
     if (!map.hasImage('street-' + name)) map.addImage('street-' + name, labelImage(name, true));
   const states = (id: string | undefined, key: 'selected' | 'hover', value: boolean) => {
-    if (!id) return;
+    if (!id || !experimentalSurveyLoaded) return;
     campusData.features.forEach((f, index) => {
       if (f.properties.place === id)
         map.setFeatureState({ source: 'survey', id: index }, { [key]: value });
@@ -235,6 +236,11 @@ export async function mountCampus(
     currentMode = next;
     clearHover();
     const experimental = next === 'experimental';
+    if (experimental && !experimentalSurveyLoaded) {
+      experimentalSurveyLoaded = true;
+      (map.getSource('survey') as GeoJSONSource).setData(campusData);
+      states(active, 'selected', true);
+    }
     if (experimental && !meshMounted) {
       try {
         map.addLayer(meshes.layer, 'selected-ground');

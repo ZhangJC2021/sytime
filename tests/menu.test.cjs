@@ -19,7 +19,7 @@ const record = (name = "免费汤", price = 0) => ({date: "2026-10-01", weekday:
 const source = id => ({article_id: id, title: "每周菜单", published_date: "2026-09-30", content_hash: sha256(String(id))});
 const at = value => Date.parse(value + "+08:00");
 function fixture(t) {
-  const keys=['MENU_PROVIDER','MENU_MODEL','MENU_API_KEY','GEMINI_API_KEY','MENU_BASE_URL','MENU_RESPONSE_FORMAT','MENU_THINKING','MENU_SYNC_MODE','MENU_SYNC_TIME','MENU_SYNC_ENABLED'];const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));for(const k of keys)delete process.env[k];t.after(()=>{for(const k of keys)if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];});
+  const keys=['MENU_PROVIDER','MENU_MODEL','MENU_API_KEY','GEMINI_API_KEY','MENU_BASE_URL','MENU_RESPONSE_FORMAT','MENU_THINKING','MENU_REASONING_EFFORT','MENU_SYNC_MODE','MENU_SYNC_TIME','MENU_SYNC_ENABLED'];const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));for(const k of keys)delete process.env[k];t.after(()=>{for(const k of keys)if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];});
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "szzx-menu-test-")), db = new DatabaseSync(path.join(root, "data.db"));
   db.exec("PRAGMA foreign_keys=ON; CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,status TEXT)");
   migrate(db);
@@ -67,6 +67,8 @@ test('Gemini structured output validates, caches, normalizes boxes and redacts S
   assert.deepEqual(await model.request(request),{ok:true});
   assert.deepEqual(await model.request(request),{ok:true});
   assert.equal(calls,2); assert.equal(model.stats.cache_hits,1);
+  await model.request({...request,refresh:true});assert.equal(calls,3);
+  await model.request(request);assert.equal(calls,3);
   const bad=new GeminiClient({model:'fake',api_key:'secret'}, {client:{models:{async generateContent(){throw Object.assign(new Error('secret'),{status:403});}}}});
   await assert.rejects(bad.request(request),e=>!e.message.includes('secret')&&e.code==='model_http');
   const budget=new GeminiClient({model:'fake'}, {client,maxRequests:0});
@@ -98,7 +100,7 @@ test('Gemini extraction repairs rejected tables and never accepts a failed compl
   let audits=0,attempts=0;
   const model={async request(request) {
     if(request.name==='menu_layout') return {complete:true,problems:[],tables:[{bbox:[0,0,1000,1000]}]};
-    if(request.name.startsWith('menu_table_review')) {audits++;return {problems:[],groups:[{date:'2026-10-26',time:['noon'],places:['希文楼'],group:'面档',items:[{name:'鲜肉大馄饨',price_text:'15元/12个',spicy:true}]}]};}
+    if(request.name.startsWith('menu_table_review')) {audits++;assert.equal(request.refresh,audits>1);return {problems:[],groups:[{date:'2026-10-26',time:['noon'],places:['希文楼'],group:'面档',items:[{name:'鲜肉大馄饨',price_text:'15元/12个',spicy:true}]}]};}
     attempts++;
     return {complete:true,issues:[],groups:[{date:'2026-10-26',time:['noon'],places:['希文楼'],group:'面档',
       items:[{name:'鲜肉大馄饨',price_text:'15元/12个',spicy:false}]}]};
@@ -111,7 +113,27 @@ test('Gemini extraction repairs rejected tables and never accepts a failed compl
   }};
   await assert.rejects(extractGeminiImage(image,source(11427),rejecting),e=>e.menu_diagnostic.partial_records.length===0);
 });
-test('table repair keeps the candidate and source, accepts empty tables and rejects unreadable cells', async () => {
+test('cached conflicting reviews are refreshed, while fresh disagreements still block publication', async () => {
+  const {extractMenuImage}=require('../apps/api/src/domain/menu/extract');
+  const image=await normalizeImage(await sharp({create:{width:200,height:200,channels:3,background:'white'}}).png().toBuffer());
+  const groups=spicy=>[{date:'2026-11-27',time:['noon','evening'],places:['希文楼'],group:'面档',items:[{name:'辣丁面',price_text:'11元',spicy}]}];
+  function model(keepsChanging) {
+    let fresh=0;
+    return {async request(request) {
+      if(request.name==='menu_layout')return {complete:true,problems:[],tables:[{bbox:[0,0,1000,1000]}]};
+      if(!request.name.startsWith('menu_table_review'))return {complete:true,issues:[],groups:groups(true)};
+      const candidate=JSON.parse(request.prompt.split('\n候选数据：')[1]);
+      // Saved reviews toggle this cell forever. A fresh read can settle it.
+      const spicy=request.refresh&&!keepsChanging?(fresh++,false):!candidate[0].items[0].spicy;
+      return {groups:groups(spicy),problems:[]};
+    },get fresh(){return fresh;}};
+  }
+  const settling=model(false);
+  const result=await extractMenuImage(image,source(11456),settling);
+  assert.equal(settling.fresh,1);assert.equal(result.records[0].spicy,false);
+  await assert.rejects(extractMenuImage(image,source(11456),model(true)),/未收敛/);
+});
+test('whole-image repair keeps the candidate and rejects empty or unreadable menus', async () => {
   const {extractMenuImage}=require('../apps/api/src/domain/menu/extract');
   const image=await normalizeImage(await sharp({create:{width:200,height:200,channels:3,background:'white'}}).png().toBuffer());
   const groups=[{date:'2026-10-26',time:['noon'],places:['希文楼'],group:'面档',items:[{name:'候选菜品甲',price_text:'12元',spicy:false}]}];
@@ -128,13 +150,6 @@ test('table repair keeps the candidate and source, accepts empty tables and reje
     return {complete:true,issues:[],groups};
   }});
   assert.equal(reads,2);assert.equal(repaired.records[0].name,'候选菜品甲');
-  let emptyRead=0;
-  const empty=await extractMenuImage(image,source(11427),{async request(request){
-    if(request.name==='menu_layout')return {...layout,tables:[{bbox:[0,0,1000,500]},{bbox:[0,500,1000,1000]}]};
-    if(request.name.startsWith('menu_table_review'))return {groups:emptyRead===1?[]:groups,problems:[]};
-    return {complete:true,issues:[],groups:++emptyRead===1?[]:groups};
-  }});
-  assert.equal(empty.records.length,1);assert.equal(empty.blocks[0].records_count,0);
   await assert.rejects(extractMenuImage(image,source(11427),{async request(request){
     if(request.name==='menu_layout')return layout;
     return request.name.startsWith('menu_table_review')?{groups:[],problems:[]}:{complete:true,issues:[],groups:[]};
@@ -238,22 +253,24 @@ test('OpenAI and DeepSeek config isolates credentials and JSON mode keeps local 
   process.env.MENU_PROVIDER='openai';process.env.MENU_MODEL='vision-test';
   assert.equal(settings.raw().base_url,'https://api.openai.com/v1');
   assert.throws(()=>settings.snapshot(),/Key/);
-  Object.assign(process.env,{MENU_API_KEY:'compatible-secret',MENU_BASE_URL:'https://test.invalid/v1/',MENU_RESPONSE_FORMAT:'json_object',MENU_THINKING:'disabled'});
+  Object.assign(process.env,{MENU_API_KEY:'compatible-secret',MENU_BASE_URL:'https://test.invalid/v1/',MENU_RESPONSE_FORMAT:'json_object',MENU_THINKING:'disabled',MENU_REASONING_EFFORT:'medium'});
   const config=settings.snapshot();assert.equal(config.base_url,'https://test.invalid/v1');
   const firstFingerprint=fingerprint(config);
-  assert.notEqual(firstFingerprint,fingerprint({...config,response_format:'json_schema'}));
+  assert.notEqual(firstFingerprint,fingerprint({...config,response_format:'json_schema'}));assert.notEqual(firstFingerprint,fingerprint({...config,reasoning_effort:'high'}));
   const schema={type:'object',properties:{ok:{type:'boolean'}},required:['ok'],additionalProperties:false};
-  const request={name:'probe',schema,prompt:'Read image',images:[{data:Buffer.from('image')}]};
+  const request={name:'probe',schema,prompt:'Read image',images:[{data:Buffer.from('image'),detail:'original'}]};
   let calls=0;
   const model=new ModelClient(config,{cacheDir:root,fetchImpl:async(url,options)=>{
     calls++;const body=JSON.parse(options.body);
     assert.equal(url,'https://test.invalid/v1/chat/completions');
-    assert.deepEqual(body.response_format,{type:'json_object'});assert.deepEqual(body.thinking,{type:'disabled'});
+    assert.deepEqual(body.response_format,{type:'json_object'});assert.deepEqual(body.thinking,{type:'disabled'});assert.equal(body.reasoning_effort,'medium');assert.equal(body.messages[0].content[2].image_url.detail,'original');assert.equal(body.max_completion_tokens,32768);
     assert.ok(body.messages[0].content[0].text.includes(JSON.stringify(schema)));
     return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(calls===1?{ok:'invalid'}:{ok:true})}}]}));
   }});
   assert.deepEqual(await model.request(request),{ok:true});assert.equal(calls,2);
   await model.request(request);assert.equal(calls,2);
+  await model.request({...request,refresh:true});assert.equal(calls,3);
+  await model.request(request);assert.equal(calls,3);
   const invalid=new ModelClient(config,{fetchImpl:async()=>new Response(JSON.stringify({choices:[{message:{content:'{"ok":"invalid"}'}}]}))});
   await assert.rejects(invalid.request(request),e=>e.code==='model_format');
   process.env.MENU_RESPONSE_FORMAT='text';assert.throws(()=>settings.raw(),/MENU_RESPONSE_FORMAT/);
@@ -428,17 +445,29 @@ test('public all-week supplies preserve older weeks and reject ambiguous selecto
 test('physical table detection follows variable heights and pale wide-image grids',async()=>{
  const height=1600,width=6096;
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="6096" height="1600"><rect width="6096" height="1600" fill="white"/>'+[0,700].map((top,i)=>
- '<g stroke="#aaa" stroke-width="5">'+[top,top+80,top+160,top+230+(i*30),top+340+(i*80),i?1598:700].map(y=>'<path d="M0 '+y+'H6096"/>').join('')+[0,900,1800,3000,4100,5100,6095].map(x=>'<path d="M'+x+' '+(top+80)+'V'+(i?1598:700)+'"/>').join('')+'</g><rect x="2400" y="'+(top+20)+'" width="1000" height="30" fill="black"/>').join('')+'</svg>';
+ '<g stroke="#aaa" stroke-width="5">'+[top,top+80,top+160,top+230+(i*30),top+340+(i*80),i?1598:700].map(y=>'<path d="M0 '+y+'H6096"/>').join('')+[0,900,1800,3000,4100,5100,6095].map(x=>'<path d="M'+x+' '+(top+80)+'V'+(i?1598:700)+'"/>').join('')+'</g><rect x="2400" y="'+(top+4)+'" width="1000" height="72" fill="black"/>').join('')+'</svg>';
  const image=await normalizeImage(await sharp(Buffer.from(svg)).png().toBuffer());const tables=await structuralTables(image);
  assert.equal(tables.length,2);assert.ok(Math.abs(tables[1].box.top-700)<20);
  assert.equal(tables[0].box.width,width);assert.ok(tables[1].box.height>tables[0].box.height);
-});
+ const {extractMenuImage}=require('../apps/api/src/domain/menu/extract');
+ let active=0,peak=0;const inputs=[];
+ const model={async request(req){
+  if(req.name.startsWith('menu_table_review'))return {groups:JSON.parse(req.prompt.split('\n候选数据：')[1]),problems:[]};
+  active++;peak=Math.max(peak,active);
+  const meta=await sharp(req.images[0].data).metadata();inputs.push(meta);
+  await new Promise(r=>setTimeout(r,10));active--;
+  return {complete:true,issues:[],groups:[{date:'2026-11-23',time:['noon'],places:['希文楼'],group:'测试',items:[{name:'表'+meta.height,price_text:'8元',spicy:false}]}]};
+ }};
+ const result=await extractMenuImage(image,source(11456),model);
+ assert.equal(peak,2);assert.equal(inputs.length,2);assert.ok(inputs.every(meta=>meta.width===width));
+ assert.deepEqual(result.layout.regions,tables.map(t=>t.box));
+ assert.deepEqual(result.records.map(r=>r.name),tables.map(t=>'表'+t.box.height));
+ const failed={async request(req){
+  if(req.name.startsWith('menu_table_review'))return {groups:[],problems:['底部菜品格无法读清']};
+  return model.request(req);
+ }};
+ await assert.rejects(extractMenuImage(image,source(11456),failed),e=>e.message.includes('底部菜品格')&&e.menu_diagnostic.partial_records.length===0);
 
-test('date grid uses measured unequal columns without treating earlier dates as labels',()=>{
- const {dateColumns}=require('../apps/api/src/domain/menu/extract');
- assert.deepEqual(dateColumns([0,445,1375,2374,3304,4234,5164,6094],6096),[445,1375,2374,3304,4234,5164,6094]);
- assert.deepEqual(dateColumns([0,110,292,740,1188,1638,2090,2542,2992],2993),[292,740,1188,1638,2090,2542,2992]);
- assert.deepEqual(dateColumns([0,100,200],3000),[]);
 });
 
 test('school course break is not breakfast even when a model calls it morning',()=>{

@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, endpoint, formValues, queryClient } from '../lib/api';
 import { useSession } from '../lib/session';
+import { PersonLink } from './PersonLink';
 import { GrantTitles } from './TitleManagement';
 import {
   Confirm,
@@ -15,7 +16,12 @@ import {
   Submit,
   useToast,
 } from './ui';
-type Account = User & { allow_appeal: number; ban_reason: string };
+type Account = User & {
+  allow_appeal: number;
+  ban_reason: string;
+  student_number?: string;
+  class_name?: string;
+};
 export function AdminUsers() {
   const { user: actor } = useSession();
   const toast = useToast();
@@ -94,7 +100,7 @@ export function AdminUsers() {
           <table className="admin-table">
             <thead>
               <tr>
-                {['账号', '展示 ID', '角色', '状态', '管理操作'].map((h) => (
+                {['账号', '展示 ID', '新生号', '班级', '角色', '状态', '管理操作'].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
@@ -103,12 +109,16 @@ export function AdminUsers() {
               {query.data.users.map((u) => (
                 <tr key={u.id}>
                   <td>
-                    <strong>{u.nickname}</strong>
+                    <PersonLink id={u.id}>
+                      <strong>{u.nickname || u.username}</strong>
+                    </PersonLink>
                     <small>
                       @{u.username} · #{u.id}
                     </small>
                   </td>
                   <td>{u.display_id}</td>
+                  <td>{u.auth_source === 'sso' ? u.student_number || '未提供' : '—'}</td>
+                  <td>{u.auth_source === 'sso' ? u.class_name || '未提供' : '—'}</td>
                   <td>
                     <RoleTag role={u.role} />
                   </td>

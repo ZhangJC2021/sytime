@@ -1,0 +1,4 @@
+# Generated offline triangle geometry; keep the bundled resource compact.
+apps/ios/Sytime/Resources/CampusScene.json
+apps/android/app/src/main/assets/CampusScene.json
+apps/android/app/src/main/assets/CampusPlaces.json

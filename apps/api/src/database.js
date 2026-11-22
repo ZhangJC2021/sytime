@@ -4,6 +4,7 @@ const { migrate: migrateShops } = require('./domain/shops/store');
 const { migrate: migrateTitles } = require('./domain/titles/store');
 
 const { migrate: migrateCollections } = require('./domain/collections/store');
+const { migrate: migrateTickets } = require('./domain/tickets/store');
 
 module.exports = function initialize(db) {
   db.$client.exec('PRAGMA busy_timeout=5000;');
@@ -175,12 +176,6 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT
 );
 
-CREATE TABLE IF NOT EXISTS about_team_avatars (
-  source TEXT PRIMARY KEY,
-  attempted_at INTEGER NOT NULL,
-  image BLOB
-);
-
 INSERT OR IGNORE INTO settings (key, value) VALUES ('banner', '欢迎来到校园信息网');
 INSERT OR IGNORE INTO settings (key, value) VALUES ('banner_version', '0');
 
@@ -239,5 +234,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(user_id, created_at)
   migrateTitles(db);
   // 收藏夹（#23）：collections / collection_items 与默认收藏夹字段
   migrateCollections(db);
+  // 工单系统：多轮回复、内部备注、状态流转与多人协办
+  migrateTickets(db);
   require('./domain/migrations/remove-forum')(db);
 };

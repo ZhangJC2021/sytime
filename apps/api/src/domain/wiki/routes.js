@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const sharp = require('sharp');
 const { query } = require('../../../../../packages/db/src/client.ts');
 const { action, error, text, audit, limited } = require('../accounts/security');
+const { setPublicRevalidateHeaders } = require('../../http-cache');
 const store = require('./store');
 
 function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
@@ -13,6 +14,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
   app.get(
     '/api/wiki',
     action((c) => {
+      setPublicRevalidateHeaders(c, false);
       const all = store.list(db);
       const q = (c.req.query('q') || '').normalize('NFKC').trim().toLowerCase().slice(0, 100);
       const folderId = c.req.query('folder');
@@ -59,6 +61,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
   app.get(
     '/api/wiki/entries/:id',
     action((c) => {
+      setPublicRevalidateHeaders(c, false);
       const entry = store.entry(db, c.req.param('id'));
       const contributors = query(
         db,
@@ -85,6 +88,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
   app.get(
     '/api/wiki/entries/:id/history',
     action((c) => {
+      setPublicRevalidateHeaders(c, false);
       const entry = store.entry(db, c.req.param('id'));
       const revisions = query(
         db,
@@ -97,6 +101,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
   app.get(
     '/api/wiki/entries/:id/revisions/:revision',
     action((c) => {
+      setPublicRevalidateHeaders(c, false);
       const entry = store.entry(db, c.req.param('id'));
       const row = query(
         db,
@@ -201,7 +206,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
       if (!published && row.user_id !== user.id && !['admin', 'operator'].includes(user.role))
         throw error(404, '图片不存在');
       c.header('Content-Type', 'image/webp');
-      c.header('Cache-Control', 'private, no-store');
+      c.header('Cache-Control', published ? 'private, max-age=86400' : 'private, no-store');
       return c.body(Buffer.from(row.data, 'base64'));
     }),
   );
@@ -247,7 +252,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
         position,
       ).lastInsertRowid,
     );
-    return { action: 'folder.created', id };
+    return { action: 'folder.created', id, name, parent_id: parentId, position };
   });
   manage('put', '/api/admin/wiki/folders/:id', (c, value) => {
     const old = store.folder(db, c.req.param('id'));
@@ -258,7 +263,12 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
       position,
       old.id,
     );
-    return { action: 'folder.updated', id: old.id, before: old, after: value };
+    return {
+      action: 'folder.updated',
+      id: old.id,
+      before: old,
+      after: { name, parent_id: parentId, position },
+    };
   });
   manage('delete', '/api/admin/wiki/folders/:id', (c) => {
     const old = store.folder(db, c.req.param('id'));
@@ -302,7 +312,13 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
         manual_locked: old.manual_locked,
         lock_reason: old.lock_reason,
       },
-      after: value,
+      title: old.title,
+      after: {
+        folder_id: folderId,
+        position,
+        manual_locked: locked ? 1 : 0,
+        lock_reason: locked ? reason : '',
+      },
     };
   });
   manage('post', '/api/admin/wiki/entries/:id/rollback', (c, value) => {
@@ -338,6 +354,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
     );
     return {
       action: 'entry.rolled_back',
+      title: old.title,
       id: old.id,
       from: old.current_revision_id,
       source: revision.id,
@@ -355,7 +372,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
     ).get(id, old.id);
     if (!row) throw error(404, '版本不存在或已隐藏');
     query(db, 'UPDATE wiki_revisions SET hidden=1 WHERE id=?').run(id);
-    return { action: 'revision.hidden', id: old.id, revision_id: id };
+    return { action: 'revision.hidden', id: old.id, title: old.title, revision_id: id };
   });
   manage('delete', '/api/admin/wiki/entries/:id', (c) => {
     const old = store.entry(db, c.req.param('id'));

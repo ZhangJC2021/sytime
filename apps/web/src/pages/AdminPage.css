@@ -556,3 +556,54 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.admin-audit__table td:nth-child(3),
+.admin-audit__table td:nth-child(5) {
+  white-space: nowrap;
+}
+.admin-audit__detail {
+  display: block;
+  min-width: 180px;
+  max-width: 360px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .admin-audit__table,
+  .admin-audit__table tbody,
+  .admin-audit__table tr {
+    display: block;
+  }
+  .admin-audit__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-audit__table tbody tr {
+    padding: 14px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .admin-audit__table td {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 8px;
+    padding: 5px 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-audit__table td::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+  }
+  .admin-audit__table td .muted {
+    grid-column: 2;
+  }
+  .admin-audit__detail {
+    min-width: 0;
+    max-width: none;
+  }
+}

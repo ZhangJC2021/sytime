@@ -1,4 +1,3 @@
-import './pages/AdminPage.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -12,9 +11,7 @@ import { Suspense, useEffect } from 'react';
 import { NavigationScope } from './components/SiteLink';
 import { installNavigation, preloadPage, useDisplayedLocation } from './lib/navigation';
 import { createRoot } from 'react-dom/client';
-import '../public/css/campus-sidebar.css';
 import '../public/css/site.css';
-import '../public/vendor/leaflet/leaflet.css';
 import './app.css';
 import { Shell } from './components/Shell';
 import { Loading, ToastProvider } from './components/ui';
@@ -38,6 +35,7 @@ const pages = {
   profile: lazyRouteComponent(() => import('./pages/ProfilePage'), 'ProfilePage'),
   user: lazyRouteComponent(() => import('./pages/ProfilePage'), 'UserPage'),
   settings: lazyRouteComponent(() => import('./pages/SettingsPage'), 'SettingsPage'),
+  ticket: lazyRouteComponent(() => import('./pages/TicketPage'), 'TicketPage'),
   admin: lazyRouteComponent(() => import('./pages/AdminPage'), 'AdminPage'),
   login: lazyRouteComponent(() => import('./pages/AuthPages'), 'LoginPage'),
   'login-password': lazyRouteComponent(() => import('./pages/AuthPages'), 'PasswordLoginPage'),
@@ -60,6 +58,7 @@ function Layout() {
       profile: '个人中心',
       user: '用户主页',
       settings: '设置',
+      ticket: '工单详情',
       admin: '管理后台',
       login: '登录',
       'login-password': '账号密码登录',

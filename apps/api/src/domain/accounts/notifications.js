@@ -13,7 +13,7 @@ function syncHandledNotifications(db, userId) {
     (target_kind='moderation_pending' AND NOT EXISTS (
       SELECT 1 FROM moderation_requests r WHERE r.id=messages.target_id AND r.status='pending')) OR
     (target_kind='ticket_pending' AND NOT EXISTS (
-      SELECT 1 FROM tickets t WHERE t.id=messages.target_id AND t.status='pending'))
+      SELECT 1 FROM tickets t WHERE t.id=messages.target_id AND t.status IN ('pending','in_progress')))
   )`,
   ).run(userId);
 }
@@ -73,14 +73,17 @@ function messageTarget(db, message, viewer) {
       return { url: `/admin.html?request=${request.id}#reviews` };
     }
   }
-  if (['ticket_pending', 'ticket_result'].includes(message.target_kind)) {
-    const ticket = query(db, 'SELECT user_id,visibility FROM tickets WHERE id=?').get(
+  if (['ticket_pending', 'ticket_result', 'ticket_update'].includes(message.target_kind)) {
+    const ticket = query(db, 'SELECT id,user_id,visibility FROM tickets WHERE id=?').get(
       message.target_id,
     );
     if (!ticket) return null;
-    if (ticket.user_id === viewer.id) return { url: '/settings.html#tickets' };
-    if (viewer.role === 'operator' || (viewer.role === 'admin' && ticket.visibility === 'admin'))
-      return { url: '/admin.html#tickets' };
+    if (
+      ticket.user_id === viewer.id ||
+      viewer.role === 'operator' ||
+      (viewer.role === 'admin' && ticket.visibility === 'admin')
+    )
+      return { url: `/ticket.html?id=${ticket.id}` };
   }
   return null;
 }

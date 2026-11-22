@@ -1,11 +1,11 @@
-const { setHeaders } = require('../../http');
+const { setPublicRevalidateHeaders } = require('../../http-cache');
 const store = require('./store');
 const { query } = require('../../../../../packages/db/src/client.ts');
 function mountDishRoutes(app, db, attachAuthors) {
   app.get('/api/dishes/:id', function (c) {
     const dish = store.detail(db, c.req.param().id);
     if (!dish) return (c.res = c.json({ error: '菜品不存在或已不在当前目录中' }, 404));
-    setHeaders(c, 'Cache-Control', 'no-store');
+    setPublicRevalidateHeaders(c, false);
     const supplies = query(
       db,
       `SELECT r.date,r.time_json,r.place,r.group_name,r.price,r.spicy,s.url,s.title
@@ -44,7 +44,7 @@ function mountDishRoutes(app, db, attachAuthors) {
       if (result.focus_review) attachAuthors([result.focus_review]);
     }
     attachAuthors(result.reviews);
-    setHeaders(c, 'Cache-Control', 'no-store');
+    setPublicRevalidateHeaders(c, false);
     c.res = c.json(result);
   });
 }

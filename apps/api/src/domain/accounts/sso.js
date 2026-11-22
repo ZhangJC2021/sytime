@@ -85,9 +85,11 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
         browser = random(),
         nonce = random(),
         verifier = random();
-      const purpose = c.req.query('purpose') === 'revoke' ? 'revoke' : 'login';
+      const purpose = ['revoke', 'sync'].includes(c.req.query('purpose'))
+        ? c.req.query('purpose')
+        : 'login';
       let owner = null;
-      if (purpose === 'revoke') {
+      if (purpose === 'revoke' || purpose === 'sync') {
         await requireLogin(c, async () => {
           owner = c.get('user')?.id;
         });
@@ -234,23 +236,35 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
         throw error(400, '社盟身份信息校验失败');
       const sub = text(claims.sub, '社盟身份', 255);
       if (sub !== claims.sub) throw error(400, '社盟身份标识无效');
-      let nameValue = claims.name;
-      if (!nameValue && tokens.access_token && provider.userinfo_endpoint) {
+      let info = claims;
+      if (tokens.access_token && provider.userinfo_endpoint) {
         const endpoint = new URL(provider.userinfo_endpoint);
-        if (endpoint.origin !== new URL(cfg.issuer).origin)
+        if (
+          endpoint.origin !== new URL(cfg.issuer).origin ||
+          endpoint.username ||
+          endpoint.password
+        )
           throw error(502, '社盟用户信息端点校验失败');
-        const info = await fetchJSON(endpoint.href, {
+        info = await fetchJSON(endpoint.href, {
           headers: { Authorization: 'Bearer ' + tokens.access_token },
         });
         if (info.sub !== sub) throw error(400, '社盟用户信息身份校验失败');
-        nameValue = info.name;
       }
-      const name = text(nameValue, '真实姓名', 100);
+      const name = text(info.name || claims.name, '真实姓名', 100);
+      const studentNumber = text(
+        info.student_number ?? info.preferred_username,
+        '新生号',
+        100,
+        true,
+      );
+      const className = text(info.class_name, '班级', 100, true);
       const user = db.$client.transaction(() => {
         let account = query(db, 'SELECT * FROM users WHERE sso_issuer=? AND sso_subject=?').get(
           cfg.issuer,
           sub,
         );
+        if (flow.purpose === 'sync' && (!account || account.id !== flow.owner))
+          throw error(403, '请使用当前账号的社盟身份同步资料');
         if (flow.purpose === 'revoke') {
           if (!account || account.id !== flow.owner || account.status !== 'active')
             throw error(403, '请使用当前账号的社盟身份确认操作');
@@ -271,7 +285,10 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
           audit(db, id, id, 'account.sso_created');
         }
         if (account.role !== 'student') revoke(db, account.id);
-        query(db, "UPDATE users SET nickname=?,role='student' WHERE id=?").run(name, account.id);
+        query(
+          db,
+          "UPDATE users SET nickname=?,student_number=?,class_name=?,sso_profile_synced_at=?,role='student' WHERE id=?",
+        ).run(name, studentNumber, className, now(), account.id);
         return {
           ...account,
           nickname: name,

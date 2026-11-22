@@ -95,7 +95,10 @@ async function structuralTables(image) {
       let dark = 0;
       for (let y = start; y <= end; y++) if (data[y * info.width + x] < 225) dark++;
       ink += dark;
-      const vertical = dark / (height + 1) > 0.85;
+      // Bold title glyphs can span a short title row like a grid line. Measure
+      // grid columns in the outer margins, away from the centered title text.
+      const vertical =
+        (x < info.width * 0.25 || x > info.width * 0.85) && dark / (height + 1) > 0.85;
       if (vertical && !previous) columns++;
       previous = vertical;
     }

@@ -9,6 +9,16 @@ try {
   const operator = await f.account('ui_operator', 'operator'),
     admin = await f.account('ui_admin', 'admin'),
     user = await f.account('ui_user');
+  const auditTitle = await f.site.api('/api/admin/titles', {
+    method: 'POST', token: operator.token, body: { name: '审计展示头衔', hue: 'teal' },
+  });
+  assert.equal(auditTitle.status, 201);
+  for (let index = 0; index < 21; index++) {
+    assert.equal((await f.site.api(`/api/admin/titles/${auditTitle.data.title.id}`, {
+      method: 'PUT', token: operator.token,
+      body: { description: `第 ${index + 1} 次调整：` + '较长的变更说明'.repeat(4) },
+    })).status, 200);
+  }
   const request = await f.site.api('/api/user/display_id', {
     method: 'PUT',
     token: user.token,
@@ -55,12 +65,44 @@ try {
       await page.getByRole('button', { name: panel, exact: true }).click();
       await page.waitForFunction(() => !document.querySelector('.loading'));
       await page.waitForTimeout(100);
+      if (panel === '操作记录') {
+        await page.getByRole('cell', { name: /修改头衔$/ }).first().waitFor();
+        f.check((await page.getByRole('cell', { name: 'session.created', exact: true }).count()) === 0, 'daily login is excluded from audit');
+        f.check((await page.locator('.admin-table tbody tr').count()) === 20, 'audit first page is bounded');
+        await page.getByRole('button', { name: '下一页', exact: true }).click();
+        await page.getByRole('cell', { name: /创建头衔$/ }).waitFor();
+        await page.getByRole('combobox', { name: '记录分类', exact: true }).selectOption('accounts');
+        await page.getByText('暂无操作记录', { exact: true }).waitFor();
+        await page.getByRole('combobox', { name: '记录分类', exact: true }).selectOption('titles');
+        await page.getByRole('cell', { name: /修改头衔$/ }).first().waitFor();
+        f.check((await page.locator('.admin-table tbody tr').count()) === 20, 'changing audit category resets pagination');
+        await page.getByRole('button', { name: '刷新', exact: true }).last().click();
+        await page.getByRole('cell', { name: /修改头衔$/ }).first().waitFor();
+        f.check(await page.locator('.admin-audit__detail').first().isVisible(), 'audit details remain visible');
+        if (width < 700) f.check(await page.locator('.admin-audit .admin-table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'mobile audit needs no horizontal scrolling');
+        await page.screenshot({ path: path.join(output, `audit-${width}-${theme}.png`), fullPage: true });
+      }
       await f.audit(page, panel + width + theme);
     }
     await page.getByRole('button', { name: '审核中心', exact: true }).click();
     await page.getByRole('button', { name: '查看详情', exact: true }).first().waitFor();
+    f.check(
+      await page.locator('.review-item').first().getByText('测试_user', { exact: false }).isVisible(),
+      'review list shows applicant display name',
+    );
+    f.check(
+      await page.locator('.review-item').first().getByText('campus_ui', { exact: false }).isVisible(),
+      'review list shows submitted content preview',
+    );
+    await page.screenshot({
+      path: path.join(output, `reviews-${width}-${theme}.png`),
+      fullPage: true,
+    });
     await page.getByRole('button', { name: '查看详情', exact: true }).first().click();
     await page.locator('#reviewDetail .admin-detail').waitFor();
+    await page.screenshot({
+      path: path.join(output, `review-detail-${width}-${theme}.png`),
+    });
     await f.audit(page, 'review dialog ' + width + theme);
     await page.keyboard.press('Escape');
     f.check((await page.locator('#reviewDetail').count()) === 0, 'Escape closes review details');
@@ -68,9 +110,22 @@ try {
   }
   const { ctx, page } = await f.context(operator, { cookie: true });
   await page.goto(f.site.base + '/admin.html#reviews');
-  await page.getByRole('combobox', { name: '类型', exact: true }).selectOption('display_id');
+  await page.getByRole('button', { name: /展示 ID/ }).click();
+  f.check(
+    (await page.getByRole('button', { name: /展示 ID/ }).getAttribute('aria-pressed')) === 'true',
+    'scope chip activates selected review kind',
+  );
   await page.getByRole('button', { name: '查看详情', exact: true }).click();
+  await page.locator('#reviewDetail .admin-detail').waitFor();
   await page.getByRole('button', { name: '审核通过', exact: true }).click();
+  f.check(
+    await page.locator('.dialog--confirm').getByText('campus_ui', { exact: false }).isVisible(),
+    'approval confirmation displays submitted content',
+  );
+  f.check(
+    await page.locator('.dialog--confirm').getByText('测试_user', { exact: false }).isVisible(),
+    'approval confirmation displays applicant name',
+  );
   await page.locator('.dialog--confirm button[type=submit]').click();
   await page.waitForFunction(() => !document.querySelector('#reviewDetail'));
   f.check(
@@ -78,6 +133,34 @@ try {
       'campus_ui',
     'approval publishes display ID',
   );
+  await page.getByRole('tab', { name: /已通过/ }).click();
+  await page.locator('.review-item').first().waitFor();
+  f.check(
+    await page
+      .locator('.review-item')
+      .first()
+      .locator('.review-item__title')
+      .getByText('campus_ui', { exact: true })
+      .isVisible(),
+    'approved list item still displays submitted content',
+  );
+  f.check(
+    await page.locator('.review-item').first().getByText('测试rator', { exact: false }).isVisible(),
+    'approved list item displays reviewer name',
+  );
+  await page.getByRole('button', { name: '查看详情', exact: true }).first().click();
+  await page.locator('#reviewDetail .admin-detail').waitFor();
+  f.check(
+    await page.locator('#reviewDetail').getByText('campus_ui', { exact: false }).first().isVisible(),
+    'approved detail dialog displays submitted content',
+  );
+  f.check(
+    await page.locator('#reviewDetail').getByText('测试rator', { exact: false }).first().isVisible(),
+    'approved detail dialog displays reviewer name',
+  );
+  await page.screenshot({ path: path.join(output, 'review-approved-detail.png') });
+  await f.audit(page, 'approved review detail');
+  await page.keyboard.press('Escape');
   await ctx.close();
   const regular = await f.context(user, { cookie: true, width: 390 });
   await regular.page.goto(f.site.base + '/profile.html');
@@ -96,12 +179,17 @@ try {
   );
   await regular.ctx.close();
   const staff = await f.context(admin, { cookie: true });
+  await staff.page.goto(f.site.base + '/admin.html#audit');
+  await staff.page.getByRole('heading', { name: '工作概览', exact: true }).waitFor();
+  f.check((await staff.page.getByRole('button', { name: '操作记录', exact: true }).count()) === 0, 'admin has no audit navigation');
+  await staff.page.getByRole('button', { name: /今日已处理/ }).click();
+  await staff.page.getByRole('heading', { name: '审核中心', exact: true }).waitFor();
   await staff.page.goto(f.site.base + '/admin.html#users');
   await staff.page.getByPlaceholder('用户名、姓名、昵称或展示 ID').fill('ui_operator');
-  await staff.page.getByText('受保护账号', { exact: true }).waitFor();
+  await staff.page.getByText('没有匹配的账号', { exact: true }).waitFor();
   f.check(
-    (await staff.page.getByRole('button', { name: '封禁', exact: true }).count()) === 0,
-    'admin cannot manage operator',
+    (await staff.page.getByText('@ui_operator', { exact: false }).count()) === 0,
+    'admin cannot see operator in user management',
   );
   await staff.ctx.close();
   const banned = await f.site.api('/api/admin/users/ban', {

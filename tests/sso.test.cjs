@@ -34,7 +34,8 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
     subject = 'student-001',
     realName = '张三',
     signWithOtherKey = false,
-    userInfoName = null;
+    userInfoName = null,
+    userInfoClaims = {};
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     url = String(url);
     if (url === issuer + '/.well-known/openid-configuration')
@@ -47,7 +48,7 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
         userinfo_endpoint: issuer + '/userinfo/',
       });
     if (url === issuer + '/jwks') return Response.json({ keys: [jwk] });
-    if (url === issuer + '/userinfo/') return Response.json({ sub: subject, name: userInfoName });
+    if (url === issuer + '/userinfo/') return Response.json({ sub: subject, name: userInfoName, ...userInfoClaims });
     assert.equal(url, issuer + '/token/');
     assert.equal(options.redirect, 'error');
     const form = new URLSearchParams(options.body);
@@ -174,6 +175,60 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
       assert.equal((await authenticated(next)).status, 401);
     },
   );
+  await t.test('student details sync for existing sessions, remain private, and clear an absent class', async () => {
+    const response = await callback(await start());
+    const headers = { Cookie: cookie(response, 'sytime_session') };
+    const user = (await (await authenticated(response)).json()).user;
+    query(f.db, 'UPDATE users SET sso_profile_synced_at=NULL WHERE id=?').run(user.id);
+    assert.equal((await f.api('/api/user/profile', { headers })).data.user.sso_sync_required, 1);
+    userInfoClaims = { student_number: '0020260101', class_name: '高一（1）班' };
+    const synced = await callback(await start('?purpose=sync&next=%2Fwiki.html', headers));
+    assert.match(synced.headers.get('location'), /sso=success/);
+    const account = query(f.db, 'SELECT * FROM users WHERE id=?').get(user.id);
+    assert.equal(account.student_number, '0020260101');
+    assert.equal(account.class_name, '高一(1)班');
+    assert.ok(account.sso_profile_synced_at);
+    assert.equal((await f.api('/api/user/profile', { headers })).data.user.sso_sync_required, 0);
+    const admin = await f.api(`/api/admin/users/${user.id}`, { token: operator.token });
+    assert.equal(admin.data.user.student_number, '0020260101');
+    assert.equal(admin.data.user.class_name, '高一(1)班');
+    const listed = await f.api('/api/admin/users', { token: operator.token });
+    assert.equal(listed.data.users.find(u => u.id === user.id).student_number, '0020260101');
+    const submitted = await f.api('/api/user/signature', { method: 'PUT', headers, body: { signature: '同步身份审核' } });
+    assert.equal(submitted.status, 202);
+    const reviews = await f.api('/api/admin/reviews', { token: operator.token });
+    const request = reviews.data.requests.find(r => r.user_id === user.id);
+    assert.equal(request.student_number, '0020260101');
+    const detail = await f.api(`/api/admin/reviews/${request.id}`, { token: operator.token });
+    assert.equal(detail.data.request.class_name, '高一(1)班');
+    for (const path of [`/api/users/${user.id}/profile`, '/api/user/profile']) {
+      const profile = await f.api(path, { headers });
+      assert.equal(Object.hasOwn(profile.data.user, 'student_number'), false);
+      assert.equal(Object.hasOwn(profile.data.user, 'class_name'), false);
+    }
+    const before = { ...account };
+    userInfoClaims = { sub: 'someone-else', student_number: 'wrong' };
+    assert.match((await callback(await start())).headers.get('location'), /sso=error/);
+    assert.equal(query(f.db, 'SELECT student_number FROM users WHERE id=?').get(user.id).student_number, before.student_number);
+    userInfoClaims = { preferred_username: '0020260102' };
+    assert.match((await callback(await start())).headers.get('location'), /sso=success/);
+    assert.equal(query(f.db, 'SELECT class_name FROM users WHERE id=?').get(user.id).class_name, '');
+    assert.equal(query(f.db, 'SELECT student_number FROM users WHERE id=?').get(user.id).student_number, '0020260102');
+    userInfoClaims = {};
+  });
+  await t.test('sync requires the current identity and an authenticated session', async () => {
+    const unauthenticated = await f.app.request('https://time.example/api/sso/start?purpose=sync');
+    assert.match(unauthenticated.headers.get('location'), /sso=error/);
+    const response = await callback(await start());
+    const previousSubject = subject;
+    const flow = await start('?purpose=sync', { Cookie: cookie(response, 'sytime_session') });
+    subject = 'another-student';
+    assert.match((await callback(flow)).headers.get('location'), /sso=error/);
+    assert.equal(query(f.db, 'SELECT id FROM users WHERE sso_subject=?').get(subject), undefined);
+    subject = previousSubject;
+    // Additional sync flows should not consume the pre-existing rate-limit test budget.
+    query(f.db, 'DELETE FROM auth_limits').run();
+  });
   await t.test(
     'same name never merges with a local account; local passwords and roles remain valid',
     async () => {
@@ -253,7 +308,8 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
     const response = await callback(await start());
     assert.equal((await (await authenticated(response)).json()).user.nickname, '真实姓名');
     tokenClaims = {};
-    userInfoName = null;
+    userInfoName = null,
+    userInfoClaims = {};
   });
   await t.test(
     'ban revokes sessions, repeated SSO remains banned, verified identity can only appeal',

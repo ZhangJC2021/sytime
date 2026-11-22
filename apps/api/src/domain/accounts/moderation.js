@@ -28,7 +28,7 @@ async function image(file) {
     const buffer = await sharp(file.buffer, { limitInputPixels: 20_000_000, animated: false })
       .rotate()
       .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-      .png()
+      .png({ compressionLevel: 9, palette: true, quality: 88 })
       .toBuffer();
     return 'data:image/png;base64,' + buffer.toString('base64');
   } catch {
@@ -114,7 +114,8 @@ function createModeration(db, root) {
           let publishedId = null;
           const publishImage = () => {
             if (!payload.image_data) return payload.image_url || '';
-            const filename = crypto.randomUUID() + '.png';
+            const ext = payload.image_data.startsWith('data:image/webp;') ? '.webp' : '.png';
+            const filename = crypto.randomUUID() + ext;
             const dir = path.join(root, 'uploads', 'approved');
             fs.mkdirSync(dir, { recursive: true });
             const filenamePath = path.join(dir, filename);
@@ -174,15 +175,20 @@ function createModeration(db, root) {
                     owner.id,
                   );
                   break;
-                case 'avatar':
+                case 'avatar': {
+                  const publishedAvatar = publishImage();
+                  if (publishedAvatar) payload.image_url = publishedAvatar;
                   query(db, 'UPDATE users SET avatar_url=? WHERE id=?').run(
-                    publishImage(),
+                    publishedAvatar,
                     owner.id,
                   );
                   break;
+                }
                 case 'dish_review': {
                   const dish = dishStore.findDish(db, payload.dish_id);
                   if (!dish) throw error(409, '菜品不存在，请拒绝该申请');
+                  const publishedImage = publishImage();
+                  if (publishedImage) payload.image_url = publishedImage;
                   publishedId = Number(
                     query(
                       db,
@@ -194,7 +200,7 @@ function createModeration(db, root) {
                       dish.name,
                       payload.rating,
                       payload.comment,
-                      publishImage(),
+                      publishedImage,
                     ).lastInsertRowid,
                   );
                   evaluateAutoTitles(db, owner.id);
@@ -204,9 +210,11 @@ function createModeration(db, root) {
                   publishedId = shopStore.create(db, payload, owner, shopStore.loadConfig(root)).id;
                   evaluateAutoTitles(db, owner.id);
                   break;
-                case 'shop_review':
+                case 'shop_review': {
                   if (!shopStore.get(db, payload.shop_id))
                     throw error(409, '店铺不存在，请拒绝该申请');
+                  const publishedImage = publishImage();
+                  if (publishedImage) payload.image_url = publishedImage;
                   query(
                     db,
                     `INSERT INTO shop_reviews(shop_id,user_id,rating,content,guests,total_price,image_url) VALUES(?,?,?,?,?,?,?) ON CONFLICT(shop_id,user_id) DO UPDATE SET rating=excluded.rating,content=excluded.content,guests=excluded.guests,total_price=excluded.total_price,image_url=excluded.image_url,updated_at=unixepoch()`,
@@ -217,10 +225,11 @@ function createModeration(db, root) {
                     payload.content,
                     payload.guests,
                     payload.total_price,
-                    publishImage(),
+                    publishedImage,
                   );
                   publishedId = payload.shop_id;
                   break;
+                }
                 default:
                   throw error(422, '不支持的审核类型');
               }

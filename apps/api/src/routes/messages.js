@@ -1,3 +1,4 @@
+const { action, audit } = require('../domain/accounts/security');
 const { query } = require('../../../../packages/db/src/client.ts');
 const { syncHandledNotifications, messageTarget } = require('../domain/accounts/notifications');
 
@@ -97,23 +98,35 @@ module.exports = function mountMessagesRoutes(app, services) {
       });
     c.res = c.json({ messages: messages, has_more: hasMore, counts: counts });
   });
-  app.post('/api/admin/notifications', requirePermission('announcement_publish'), function (c) {
-    const body = c.get('body') || {};
-    const title = body.title === undefined || body.title === null ? '' : String(body.title).trim();
-    const text = body.body === undefined || body.body === null ? '' : String(body.body).trim();
-    const important = body.important ? 1 : 0;
-    if (!title || !text) {
-      c.res = c.json({ error: 'title and body are required' }, 400);
-      return;
-    }
-    const recipients = query(db, 'SELECT id FROM users').all();
-    const stmt = query(
-      db,
-      "INSERT INTO messages (user_id, type, title, body, important) VALUES (?, 'system', ?, ?, ?)",
-    );
-    recipients.forEach(function (u) {
-      stmt.run(u.id, title, text, important);
-    });
-    c.res = c.json({ ok: true, recipients: recipients.length }, 201);
-  });
+  app.post(
+    '/api/admin/notifications',
+    requirePermission('announcement_publish'),
+    action(function (c) {
+      const body = c.get('body') || {};
+      const title =
+        body.title === undefined || body.title === null ? '' : String(body.title).trim();
+      const text = body.body === undefined || body.body === null ? '' : String(body.body).trim();
+      const important = body.important ? 1 : 0;
+      if (!title || !text) {
+        c.res = c.json({ error: 'title and body are required' }, 400);
+        return;
+      }
+      return db.$client.transaction(() => {
+        const recipients = query(db, 'SELECT id FROM users').all();
+        const stmt = query(
+          db,
+          "INSERT INTO messages (user_id, type, title, body, important) VALUES (?, 'system', ?, ?, ?)",
+        );
+        recipients.forEach(function (u) {
+          stmt.run(u.id, title, text, important);
+        });
+        audit(db, c.get('user').id, null, 'notification.sent', {
+          title,
+          important: !!important,
+          recipients: recipients.length,
+        });
+        return c.json({ ok: true, recipients: recipients.length }, 201);
+      })();
+    }),
+  );
 };

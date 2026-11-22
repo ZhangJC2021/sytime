@@ -61,6 +61,10 @@ struct LoginView: View {
   @State private var banned: JSONValue = .null
   @State private var appealing = false
   @State private var connection = false
+  @State private var agreed = false
+  @State private var consentAttempts = 0
+  @State private var showPasswordLogin = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var passwordFocused: Bool
   var body: some View {
     Form {
@@ -71,7 +75,9 @@ struct LoginView: View {
         }
         Section("登录方式") {
           Button("通过社盟账号登录") { Task { await loginSSO() } }.disabled(saving)
-          NavigationLink("使用账号密码登录") { LoginView(passwordLogin: true) }.disabled(saving)
+          Button("使用账号密码登录") {
+            if checkConsent() { showPasswordLogin = true }
+          }.disabled(saving)
           Text("学生使用社盟账号，管理员及现有账号使用账号密码登录。").font(.footnote).foregroundStyle(.secondary)
         }
       }
@@ -115,10 +121,56 @@ struct LoginView: View {
           ).accessibilityIdentifier("submitLogin")
         }
       }
+      Section {
+        HStack(alignment: .top, spacing: 12) {
+          Button {
+            agreed.toggle()
+          } label: {
+            Image(systemName: agreed ? "checkmark.square.fill" : "square")
+              .font(.title2).frame(minWidth: 44, minHeight: 44)
+          }.buttonStyle(.borderless)
+            .accessibilityLabel("我已阅读并同意")
+            .accessibilityValue(agreed ? "已勾选" : "未勾选")
+            .accessibilityIdentifier("loginConsent")
+          VStack(alignment: .leading, spacing: 6) {
+            Text("我已阅读并同意")
+            HStack(spacing: 4) {
+              Link("《用户协议》", destination: URL(string: app.origin + "/terms.html")!)
+                .accessibilityIdentifier("loginTerms")
+              Text("和")
+              Link("《隐私政策》", destination: URL(string: app.origin + "/privacy.html")!)
+                .accessibilityIdentifier("loginPrivacy")
+            }
+          }.font(.subheadline).padding(.vertical, 4)
+        }
+        .keyframeAnimator(initialValue: LoginConsentFeedback(), trigger: consentAttempts) {
+          content, value in
+          content.offset(x: reduceMotion ? 0 : value.offset)
+            .opacity(reduceMotion ? value.opacity : 1)
+        } keyframes: { _ in
+          KeyframeTrack(\.offset) {
+            LinearKeyframe(-6, duration: 0.06)
+            LinearKeyframe(6, duration: 0.06)
+            LinearKeyframe(-4, duration: 0.08)
+            LinearKeyframe(4, duration: 0.08)
+            LinearKeyframe(0, duration: 0.08)
+          }
+          KeyframeTrack(\.opacity) {
+            LinearKeyframe(0.5, duration: 0.18)
+            LinearKeyframe(1, duration: 0.18)
+          }
+        }
+        if consentAttempts > 0 && !agreed {
+          Text("请先阅读并同意用户协议和隐私政策。")
+            .font(.footnote).foregroundStyle(.red)
+            .accessibilityIdentifier("loginConsentHint")
+        }
+      }
     }.navigationTitle(passwordLogin ? "账号密码登录" : "欢迎回来").navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) }
       }
+      .navigationDestination(isPresented: $showPasswordLogin) { LoginView(passwordLogin: true) }
       .sheet(isPresented: $appealing) {
         NavigationStack {
           AppealView(
@@ -127,7 +179,16 @@ struct LoginView: View {
       }
       .sheet(isPresented: $connection) { NavigationStack { ConnectionView() } }
   }
+  private func checkConsent() -> Bool {
+    guard agreed else {
+      passwordFocused = false
+      consentAttempts += 1
+      return false
+    }
+    return true
+  }
   private func loginSSO() async {
+    guard checkConsent(), !saving else { return }
     saving = true
     error = nil
     banned = .null
@@ -146,6 +207,7 @@ struct LoginView: View {
     } catch { self.error = error.localizedDescription }
   }
   private func submit() async {
+    guard checkConsent(), !saving else { return }
     saving = true
     error = nil
     banned = .null
@@ -158,6 +220,11 @@ struct LoginView: View {
       if e.payload["error"].string == "banned" { banned = e.payload }
     } catch { self.error = error.localizedDescription }
   }
+}
+
+private struct LoginConsentFeedback {
+  var offset: CGFloat = 0
+  var opacity: Double = 1
 }
 
 struct AppealView: View {
@@ -360,7 +427,9 @@ struct SettingsView: View {
                   ShopSorting.methods.map {
                     ($0, shopSorts[$0] ?? $0)
                   }),
-                onChange: { values, sort in values["shop_default_order"] = ShopSorting.defaultOrder(sort) }),
+                onChange: { values, sort in
+                  values["shop_default_order"] = ShopSorting.defaultOrder(sort)
+                }),
               FormField(
                 "shop_default_order", "必吃榜默认排序顺序",
                 .choice([("asc", "从低到高"), ("desc", "从高到低")]),

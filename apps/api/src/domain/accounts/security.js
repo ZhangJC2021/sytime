@@ -44,7 +44,17 @@ function audit(db, actor, target, action, detail = {}) {
     actor,
     target,
     action,
-    JSON.stringify(detail),
+    JSON.stringify({
+      ...detail,
+      _actor_id: actor,
+      _target_id: target,
+      _actor_name: actor
+        ? query(db, 'SELECT username FROM users WHERE id=?').get(actor)?.username
+        : undefined,
+      _target_name: target
+        ? query(db, 'SELECT username FROM users WHERE id=?').get(target)?.username
+        : undefined,
+    }),
   );
 }
 function revoke(db, userId) {

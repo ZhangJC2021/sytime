@@ -7,6 +7,8 @@ export type DatabaseClient = BetterSQLite3Database<typeof schema> & { $client: D
 export function createDatabase(filename: string): DatabaseClient {
   const client = new Database(filename);
   client.pragma('busy_timeout = 5000');
+  client.pragma('cache_size = -16000');
+  client.pragma('temp_store = MEMORY');
   return drizzle(client, { schema });
 }
 

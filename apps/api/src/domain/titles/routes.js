@@ -1,3 +1,5 @@
+const { audit } = require('../accounts/security');
+const { query } = require('../../../../../packages/db/src/client.ts');
 /* 头衔系统（#10）接口：用户查看/佩戴，管理员维护目录与授予撤销。 */
 
 const store = require('./store');
@@ -79,7 +81,11 @@ function mountTitleRoutes(app, db, options) {
   });
   app.post('/api/admin/titles', manage, function (c) {
     try {
-      c.res = c.json({ title: store.createTitle(db, c.get('body') || {}) }, 201);
+      db.$client.transaction(() => {
+        const title = store.createTitle(db, c.get('body') || {});
+        audit(db, c.get('user').id, null, 'title.created', { id: title.id, name: title.name });
+        c.res = c.json({ title }, 201);
+      })();
     } catch (error) {
       fail(c, error);
     }
@@ -91,7 +97,17 @@ function mountTitleRoutes(app, db, options) {
       return;
     }
     try {
-      c.res = c.json({ title: store.updateTitle(db, id, c.get('body') || {}) });
+      db.$client.transaction(() => {
+        const before = store.catalogById(db, id);
+        const title = store.updateTitle(db, id, c.get('body') || {});
+        audit(db, c.get('user').id, null, 'title.updated', {
+          id,
+          name: title.name,
+          before,
+          after: title,
+        });
+        c.res = c.json({ title });
+      })();
     } catch (error) {
       fail(c, error);
     }
@@ -103,8 +119,18 @@ function mountTitleRoutes(app, db, options) {
       return;
     }
     try {
-      const result = store.deleteTitle(db, id);
-      c.res = c.json({ ok: true, removed: result.removed });
+      db.$client.transaction(() => {
+        const affected = query(db, 'SELECT user_id FROM user_titles WHERE title_id=?')
+          .all(id)
+          .map((row) => row.user_id);
+        const result = store.deleteTitle(db, id);
+        audit(db, c.get('user').id, null, 'title.deleted', {
+          id,
+          name: result.title.name,
+          affected_users: affected,
+        });
+        c.res = c.json({ ok: true, removed: result.removed });
+      })();
     } catch (error) {
       fail(c, error);
     }
@@ -117,12 +143,19 @@ function mountTitleRoutes(app, db, options) {
       return;
     }
     try {
-      const result = store.grantTitle(db, userId, titleId, c.get('user').id);
-      c.res = c.json({
-        granted: result.granted,
-        title: result.title,
-        titles: store.ownedTitles(db, userId),
-      });
+      db.$client.transaction(() => {
+        const result = store.grantTitle(db, userId, titleId, c.get('user').id);
+        if (result.granted)
+          audit(db, c.get('user').id, userId, 'title.granted', {
+            id: titleId,
+            name: result.title.name,
+          });
+        c.res = c.json({
+          granted: result.granted,
+          title: result.title,
+          titles: store.ownedTitles(db, userId),
+        });
+      })();
     } catch (error) {
       fail(c, error);
     }
@@ -132,16 +165,34 @@ function mountTitleRoutes(app, db, options) {
     const userId = intParam(c.req.param().id);
     const body = c.get('body') || {};
     try {
-      const title = store.createExclusiveTitle(db, userId, {
-        name: body.name,
-        hue: body.hue,
-        description: body.description,
-      });
-      const granted = store.grantTitle(db, userId, title.id, c.get('user').id);
-      c.res = c.json(
-        { title: title, granted: granted.granted, titles: store.ownedTitles(db, userId) },
-        201,
-      );
+      db.$client.transaction(() => {
+        const before = query(db, 'SELECT * FROM titles WHERE owner_user_id=? AND name=?').get(
+          userId,
+          String(body.name || '').trim(),
+        );
+        const title = store.createExclusiveTitle(db, userId, {
+          name: body.name,
+          hue: body.hue,
+          description: body.description,
+        });
+        const granted = store.grantTitle(db, userId, title.id, c.get('user').id);
+        if (granted.granted)
+          audit(db, c.get('user').id, userId, 'title.exclusive_created', {
+            id: title.id,
+            name: title.name,
+          });
+        else if (before && (before.hue !== title.hue || before.description !== title.description))
+          audit(db, c.get('user').id, userId, 'title.exclusive_updated', {
+            id: title.id,
+            name: title.name,
+            before,
+            after: title,
+          });
+        c.res = c.json(
+          { title: title, granted: granted.granted, titles: store.ownedTitles(db, userId) },
+          201,
+        );
+      })();
     } catch (error) {
       fail(c, error);
     }
@@ -154,12 +205,20 @@ function mountTitleRoutes(app, db, options) {
       return;
     }
     try {
-      const result = store.revokeTitle(db, userId, titleId);
-      c.res = c.json({
-        removed: result.removed,
-        unequipped: result.unequipped,
-        titles: store.ownedTitles(db, userId),
-      });
+      db.$client.transaction(() => {
+        const result = store.revokeTitle(db, userId, titleId);
+        if (result.removed)
+          audit(db, c.get('user').id, userId, 'title.revoked', {
+            id: titleId,
+            name: result.title?.name,
+            unequipped: result.unequipped,
+          });
+        c.res = c.json({
+          removed: result.removed,
+          unequipped: result.unequipped,
+          titles: store.ownedTitles(db, userId),
+        });
+      })();
     } catch (error) {
       fail(c, error);
     }

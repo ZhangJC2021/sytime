@@ -1,6 +1,6 @@
 import { MercatorCoordinate, type CustomLayerInterface, type Point } from 'maplibre-gl';
 import { coordinate, scanOrigin, type Vertex } from './model';
-import { surfaces } from './survey';
+import { getSurfaces } from './survey';
 
 const vertexSource = `#version 300 es
 layout(location = 0) in vec3 position;
@@ -34,56 +34,120 @@ function shader(gl: WebGL2RenderingContext, type: number, source: string) {
   throw new Error(log || 'Campus surface shader compilation failed');
 }
 
-const origin = MercatorCoordinate.fromLngLat(scanOrigin);
-const placeNumbers = new Map<string, number>();
-const pickable = new Map<string, { triangles: Vertex[][]; low: Vertex; high: Vertex }>();
-const data = new Float32Array(surfaces.length * 3 * 7);
-for (const [
-  i,
-  {
-    points: [a, b, c],
-    color,
-    place,
-  },
-] of surfaces.entries()) {
-  const ux = b[0] - a[0],
-    uy = b[1] - a[1],
-    uz = b[2] - a[2];
-  const vx = c[0] - a[0],
-    vy = c[1] - a[1],
-    vz = c[2] - a[2];
-  const nx = uy * vz - uz * vy,
-    ny = uz * vx - ux * vz,
-    nz = ux * vy - uy * vx;
-  const norm = Math.hypot(nx, ny, nz);
-  const orientation = nz < 0 ? -1 : 1;
-  const light = norm
-    ? 0.8 + (0.2 * (orientation * (-0.31 * nx + 0.43 * ny + 0.83 * nz))) / norm
-    : 0.8;
-  const rgb = [1, 3, 5].map((j) => (parseInt(color.slice(j, j + 2), 16) / 255) * light);
-  if (place && !placeNumbers.has(place)) placeNumbers.set(place, placeNumbers.size + 1);
-  const id = place ? placeNumbers.get(place)! : 0;
-  const triangle = [a, b, c].map(([x, y, z], j): Vertex => {
-    const p = MercatorCoordinate.fromLngLat(coordinate([x, y]), z);
-    const relative: Vertex = [p.x - origin.x, p.y - origin.y, p.z];
-    data.set([...relative, ...rgb, id], (i * 3 + j) * 7);
-    return relative;
-  });
-  if (place) {
-    const group = pickable.get(place) ?? {
-      triangles: [],
-      low: [...triangle[0]],
-      high: [...triangle[0]],
-    };
-    group.triangles.push(triangle);
-    for (const vertex of triangle) {
-      for (let axis = 0; axis < 3; axis++) {
-        group.low[axis] = Math.min(group.low[axis], vertex[axis]);
-        group.high[axis] = Math.max(group.high[axis], vertex[axis]);
+type SurfaceBuffers = {
+  origin: MercatorCoordinate;
+  placeNumbers: Map<string, number>;
+  pickable: Map<string, { triangles: Vertex[][]; low: Vertex; high: Vertex }>;
+  data: Float32Array;
+};
+
+let built: SurfaceBuffers | null = null;
+function ensureBuilt(): SurfaceBuffers {
+  if (built) return built;
+  const origin = MercatorCoordinate.fromLngLat(scanOrigin);
+  const placeNumbers = new Map<string, number>();
+  const pickable = new Map<string, { triangles: Vertex[][]; low: Vertex; high: Vertex }>();
+  const rgbCache = new Map<string, [number, number, number]>();
+  const surfaces = getSurfaces();
+  const data = new Float32Array(surfaces.length * 3 * 7);
+  for (let i = 0; i < surfaces.length; i++) {
+    const {
+      points: [a, b, c],
+      color,
+      place,
+    } = surfaces[i]!;
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2];
+    const vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const norm = Math.hypot(nx, ny, nz);
+    const orientation = nz < 0 ? -1 : 1;
+    const light = norm
+      ? 0.8 + (0.2 * (orientation * (-0.31 * nx + 0.43 * ny + 0.83 * nz))) / norm
+      : 0.8;
+    let baseRgb = rgbCache.get(color);
+    if (!baseRgb) {
+      baseRgb = [
+        parseInt(color.slice(1, 3), 16) / 255,
+        parseInt(color.slice(3, 5), 16) / 255,
+        parseInt(color.slice(5, 7), 16) / 255,
+      ];
+      rgbCache.set(color, baseRgb);
+    }
+    const r = baseRgb[0] * light;
+    const g = baseRgb[1] * light;
+    const bl = baseRgb[2] * light;
+    let id = 0;
+    if (place) {
+      id = placeNumbers.get(place) ?? 0;
+      if (!id) {
+        id = placeNumbers.size + 1;
+        placeNumbers.set(place, id);
       }
     }
-    pickable.set(place, group);
+    const baseOffset = i * 21;
+    const pa = MercatorCoordinate.fromLngLat(coordinate([a[0], a[1]]), a[2]);
+    const pb = MercatorCoordinate.fromLngLat(coordinate([b[0], b[1]]), b[2]);
+    const pc = MercatorCoordinate.fromLngLat(coordinate([c[0], c[1]]), c[2]);
+    const ax = pa.x - origin.x,
+      ay = pa.y - origin.y,
+      az = pa.z;
+    const bx = pb.x - origin.x,
+      by = pb.y - origin.y,
+      bz = pb.z;
+    const cx = pc.x - origin.x,
+      cy = pc.y - origin.y,
+      cz = pc.z;
+    data[baseOffset] = ax;
+    data[baseOffset + 1] = ay;
+    data[baseOffset + 2] = az;
+    data[baseOffset + 3] = r;
+    data[baseOffset + 4] = g;
+    data[baseOffset + 5] = bl;
+    data[baseOffset + 6] = id;
+    data[baseOffset + 7] = bx;
+    data[baseOffset + 8] = by;
+    data[baseOffset + 9] = bz;
+    data[baseOffset + 10] = r;
+    data[baseOffset + 11] = g;
+    data[baseOffset + 12] = bl;
+    data[baseOffset + 13] = id;
+    data[baseOffset + 14] = cx;
+    data[baseOffset + 15] = cy;
+    data[baseOffset + 16] = cz;
+    data[baseOffset + 17] = r;
+    data[baseOffset + 18] = g;
+    data[baseOffset + 19] = bl;
+    data[baseOffset + 20] = id;
+    if (place) {
+      const t0: Vertex = [ax, ay, az];
+      const t1: Vertex = [bx, by, bz];
+      const t2: Vertex = [cx, cy, cz];
+      let group = pickable.get(place);
+      if (!group) {
+        group = {
+          triangles: [],
+          low: [ax, ay, az],
+          high: [ax, ay, az],
+        };
+        pickable.set(place, group);
+      }
+      group.triangles.push([t0, t1, t2]);
+      group.low[0] = Math.min(group.low[0], ax, bx, cx);
+      group.low[1] = Math.min(group.low[1], ay, by, cy);
+      group.low[2] = Math.min(group.low[2], az, bz, cz);
+      group.high[0] = Math.max(group.high[0], ax, bx, cx);
+      group.high[1] = Math.max(group.high[1], ay, by, cy);
+      group.high[2] = Math.max(group.high[2], az, bz, cz);
+    }
   }
+  built = { origin, placeNumbers, pickable, data };
+  return built;
 }
 
 export function campusSurfaces() {
@@ -93,7 +157,9 @@ export function campusSurfaces() {
   let matrixUniform: WebGLUniformLocation | null;
   let selectedUniform: WebGLUniformLocation | null;
   let hoveredUniform: WebGLUniformLocation | null;
-  let enabled = true,
+  let enabled = false,
+    activePlace: string | undefined,
+    hoverPlace: string | undefined,
     active = -1,
     hover = -1;
   // Translate on the CPU before sending to WebGL. Small local coordinates retain
@@ -107,6 +173,9 @@ export function campusSurfaces() {
     renderingMode: '3d',
     onAdd(_map, gl) {
       try {
+        const { data, placeNumbers } = ensureBuilt();
+        active = activePlace ? (placeNumbers.get(activePlace) ?? -1) : -1;
+        hover = hoverPlace ? (placeNumbers.get(hoverPlace) ?? -1) : -1;
         program = gl.createProgram();
         buffer = gl.createBuffer();
         vao = gl.createVertexArray();
@@ -149,7 +218,8 @@ export function campusSurfaces() {
       gl.deleteVertexArray(vao);
     },
     render(gl, { defaultProjectionData }) {
-      if (!enabled) return;
+      if (!enabled || !built) return;
+      const { origin, data } = built;
       const source = defaultProjectionData.mainMatrix;
       matrix.set(source);
       for (let row = 0; row < 4; row++)
@@ -176,12 +246,12 @@ export function campusSurfaces() {
     ];
   }
   function pick(point: Point): string | undefined {
-    if (!enabled || !width || !height) return;
+    if (!enabled || !built || !width || !height) return;
     const x = (2 * point.x) / width - 1,
       y = 1 - (2 * point.y) / height;
     let closest = 1,
       id: string | undefined;
-    for (const [place, { triangles, low, high }] of pickable) {
+    for (const [place, { triangles, low, high }] of built.pickable) {
       const corners = [];
       for (const u of [low[0], high[0]])
         for (const v of [low[1], high[1]])
@@ -216,12 +286,19 @@ export function campusSurfaces() {
     pick,
     mode(value: boolean) {
       enabled = value;
+      if (value) {
+        const { placeNumbers } = ensureBuilt();
+        active = activePlace ? (placeNumbers.get(activePlace) ?? -1) : -1;
+        hover = hoverPlace ? (placeNumbers.get(hoverPlace) ?? -1) : -1;
+      }
     },
     select(id?: string) {
-      active = id ? (placeNumbers.get(id) ?? -1) : -1;
+      activePlace = id;
+      active = id && built ? (built.placeNumbers.get(id) ?? -1) : -1;
     },
     hover(id?: string) {
-      hover = id ? (placeNumbers.get(id) ?? -1) : -1;
+      hoverPlace = id;
+      hover = id && built ? (built.placeNumbers.get(id) ?? -1) : -1;
     },
   };
 }

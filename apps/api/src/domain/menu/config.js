@@ -22,6 +22,7 @@ function fingerprint(config) {
       config.model,
       config.response_format,
       config.thinking,
+      config.reasoning_effort,
       config.key_hash,
       VERSION,
     ]),
@@ -56,6 +57,7 @@ class MenuConfig {
       daily_time: validateTime(process.env.MENU_SYNC_TIME || '08:00'),
       response_format: process.env.MENU_RESPONSE_FORMAT || 'json_schema',
       thinking: process.env.MENU_THINKING || undefined,
+      reasoning_effort: process.env.MENU_REASONING_EFFORT || undefined,
       schedule_mode: process.env.MENU_SYNC_MODE || 'weekend',
       enabled: !!key && process.env.MENU_SYNC_ENABLED !== 'false',
       schedule_effective_at: this.effectiveAt,
@@ -69,6 +71,8 @@ class MenuConfig {
       throw new MenuError('MENU_RESPONSE_FORMAT 无效');
     if (config.thinking && !['enabled', 'disabled'].includes(config.thinking))
       throw new MenuError('MENU_THINKING 无效');
+    if (config.reasoning_effort && !['low', 'medium', 'high'].includes(config.reasoning_effort))
+      throw new MenuError('MENU_REASONING_EFFORT 无效');
     config.validated_fingerprint = key ? fingerprint(config) : null;
     return config;
   }

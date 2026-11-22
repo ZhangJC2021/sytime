@@ -334,13 +334,25 @@ const shared = new Set([
 export const experimentalLayers = layers.filter(({ id }) => !shared.has(id)).map(({ id }) => id);
 export const overviewLayerIds = overviewLayers.map(({ id }) => id);
 
-export function makeStyle(): StyleSpecification {
+const labelSurveyData = {
+  type: 'FeatureCollection' as const,
+  features: campusData.features.filter(
+    (f) => f.properties.kind === 'place' || f.properties.kind === 'road-name',
+  ),
+};
+
+export function makeStyle(options?: { experimentalData?: boolean }): StyleSpecification {
+  const experimentalData = options?.experimentalData ?? true;
   const selectionIndex = layers.findIndex(({ id }) => id === 'selected-ground');
   return {
     version: 8,
     light: { anchor: 'viewport', color: '#fff9e9', intensity: 0.28, position: [1.5, 200, 35] },
     sources: {
-      survey: { type: 'geojson', data: campusData, generateId: true },
+      survey: {
+        type: 'geojson',
+        data: experimentalData ? campusData : labelSurveyData,
+        generateId: true,
+      },
       overview: { type: 'geojson', data: overviewData },
       'overview-roads': { type: 'geojson', data: overviewRoadSurface },
       selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },

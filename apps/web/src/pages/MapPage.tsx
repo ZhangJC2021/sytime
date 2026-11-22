@@ -4,6 +4,7 @@ import { mountCampus, type CampusViewport, type CampusMode } from '../maps/campu
 import { campusPlaces, campusSources, type Place } from '../maps/campus/catalog';
 import { footprints, boundaryFor } from '../maps/campus/survey';
 import { detailReadings } from '../maps/campus/detail-readings';
+import '../../public/css/campus-sidebar.css';
 import './CampusScene.css';
 const categories: Record<string, string> = {
   study: '教学空间',

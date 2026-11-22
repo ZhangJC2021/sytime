@@ -16,6 +16,7 @@ export function useUrlSearch(options?: { pendingSearch?: boolean }) {
     (patch: Record<string, string | undefined>, navigation?: { replace?: boolean }) => {
       void navigate({
         to: '.',
+        hash: true,
         search: (previous) => ({ ...previous, ...patch }),
         replace: navigation?.replace ?? true,
         resetScroll: false,

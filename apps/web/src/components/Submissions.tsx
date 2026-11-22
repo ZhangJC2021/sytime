@@ -1,3 +1,4 @@
+import type { Role } from '@sytime/shared';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useUrlSearch } from '../lib/useUrlSearch';
@@ -22,6 +23,41 @@ export const statusLabels: Record<string, string> = {
   rejected: '未通过',
   withdrawn: '已撤回',
 };
+export type SubmissionPreview = {
+  title: string;
+  detail: string;
+  has_image: boolean;
+  image_url: string;
+  image_count: number;
+  rating?: number;
+  dish_id?: number;
+  shop_id?: number;
+  shop_type?: string;
+  campus_distance_m?: number;
+  campus_walk_min?: number;
+  guests?: number;
+  total_price?: number;
+  per_person?: number;
+  folder_path?: string;
+};
+export type SubmissionContext = {
+  target_url?: string;
+  current_value?: string;
+  published_image_url?: string;
+  image_from_current_profile?: boolean;
+  shop_exists?: boolean;
+  shop_name?: string;
+  shop_type?: string;
+  shop_address?: string;
+  dish_exists?: boolean;
+  dish_name?: string;
+  ban_reason?: string;
+  allow_appeal?: boolean;
+  wiki_entry_id?: number;
+  wiki_manual_locked?: boolean;
+  wiki_lock_reason?: string;
+  wiki_deleted?: boolean;
+};
 export type Submission = {
   id: number;
   kind: string;
@@ -31,10 +67,26 @@ export type Submission = {
   target_url?: string;
   user_id: number;
   username: string;
+  nickname?: string;
+  display_id?: string;
+  avatar_url?: string;
+  role?: Role;
+  applicant_status?: 'active' | 'banned';
+  auth_source?: 'local' | 'sso';
+  student_number?: string;
+  class_name?: string;
+  ban_reason?: string;
+  allow_appeal?: number;
   created_at: number;
   reviewed_at?: number;
   reviewer_id?: number;
+  reviewer_username?: string;
+  reviewer_nickname?: string;
+  reviewer_role?: Role;
+  reviewer_avatar_url?: string;
   published_id?: number;
+  preview?: SubmissionPreview;
+  context?: SubmissionContext;
   payload: Record<string, unknown>;
 };
 export function SubmissionHistory() {

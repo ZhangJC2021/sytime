@@ -1,0 +1,1268 @@
+/* ==========================================================================
+   工单系统 · 列表视图 & GitHub Issue 风格独立工单详情页
+   全部色值取自 site.css 设计令牌，自动适配浅色与深色主题。
+   ========================================================================== */
+
+/* ---------- 通用工单状态 / 优先级 / 分类标签 ---------- */
+
+.ticket-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--r-pill);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.ticket-status--sm {
+  padding: 4px 10px;
+  font-size: var(--fs-xs);
+}
+
+.ticket-status--md {
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+}
+
+.ticket-status .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.ticket-status--md .icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.ticket-status--pending {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  border: 1px solid var(--amber-line);
+}
+
+.ticket-status--progress {
+  background: var(--h-indigo-tint);
+  color: var(--h-indigo-ink);
+  border: 1px solid color-mix(in srgb, var(--h-indigo-solid) 24%, transparent);
+}
+
+.ticket-status--resolved {
+  background: var(--green-tint);
+  color: var(--green-ink);
+  border: 1px solid var(--green-line);
+}
+
+.ticket-status--closed {
+  background: var(--h-stone-tint);
+  color: var(--h-stone-ink);
+  border: 1px solid var(--line);
+}
+
+.ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--sunken);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.ticket-chip .icon {
+  inline-size: 11px;
+  block-size: 11px;
+}
+
+.ticket-chip--subtle {
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.ticket-chip--operator {
+  background: var(--h-wisteria-tint);
+  color: var(--h-wisteria-ink);
+  border-color: color-mix(in srgb, var(--h-wisteria-solid) 25%, transparent);
+}
+
+.ticket-priority {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ticket-priority--low {
+  background: var(--h-stone-tint);
+  color: var(--h-stone-ink);
+}
+
+.ticket-priority--normal {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+
+.ticket-priority--high {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+
+.ticket-priority--urgent {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+
+/* ---------- 用户设置页：我的工单列表卡片 ---------- */
+
+.my-tickets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block-end: 14px;
+}
+
+.my-tickets-head .section__title {
+  margin: 0;
+}
+
+.ticket-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ticket-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 32px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ticket-filter-pill[aria-pressed='true'] {
+  background: var(--primary-50);
+  color: var(--primary-ink);
+  border-color: var(--primary-200);
+}
+
+.ticket-filter-pill__count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.ticket-card {
+  display: grid;
+  gap: 10px;
+  transition: border-color 0.15s ease;
+}
+
+.ticket-card:hover {
+  border-color: var(--line-strong);
+}
+
+.ticket-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ticket-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  flex: 1 1 200px;
+}
+
+.ticket-card__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ticket-card__link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ticket-card__link:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+
+.ticket-card__num {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-card__excerpt {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ticket-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+.ticket-card__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ticket-card__stat .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.ticket-card__time {
+  margin-inline-start: auto;
+}
+
+/* ---------- 管理后台：工单列表视图（Responsive Table + Container Queries） ---------- */
+
+.admin-tickets {
+  container: admin-tickets / inline-size;
+}
+
+.admin-tickets__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 18px 24px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-tickets__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.admin-tickets__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 240px;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+.admin-tickets__selects {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.admin-tickets__selects .select {
+  width: auto;
+  field-sizing: content;
+  min-inline-size: 108px;
+  max-inline-size: 22ch;
+  min-block-size: 36px;
+  font-size: var(--fs-xs);
+  align-self: start;
+}
+
+@container admin-tickets (width < 560px) {
+  .admin-tickets__filters {
+    padding: 14px 16px;
+  }
+
+  .admin-tickets__controls {
+    justify-content: stretch;
+  }
+
+  .admin-tickets__selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-tickets__selects .select {
+    width: 100%;
+    max-inline-size: none;
+    min-inline-size: 0;
+  }
+}
+
+.admin-tickets__table-wrap {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.admin-tickets__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+  text-align: left;
+  --col-1: '工单';
+  --col-2: '提交人';
+  --col-3: '负责人';
+  --col-4: '状态';
+  --col-5: '动态';
+  --col-6: '操作';
+}
+
+.admin-tickets__table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.admin-tickets__table th {
+  padding: 12px 18px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.admin-tickets__table tbody th,
+.admin-tickets__table tbody td {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  background: var(--surface);
+}
+
+.admin-tickets__table tbody th {
+  font-weight: 500;
+  text-align: left;
+  min-inline-size: 260px;
+}
+
+.admin-tickets__table tbody tr:hover th,
+.admin-tickets__table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.ticket-row__main {
+  display: grid;
+  gap: 6px;
+}
+
+.ticket-row__headline {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ticket-row__id {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+
+.ticket-row__title {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ticket-row__title:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+
+.ticket-row__tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ticket-row__snippet {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 420px;
+}
+
+.ticket-row__person {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.ticket-row__assignees {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-inline-size: 100px;
+}
+
+.ticket-assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+  border-radius: var(--r-pill);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ticket-row__activity {
+  display: grid;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.ticket-row__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ticket-row__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-row__count .icon {
+  inline-size: 13px;
+  block-size: 13px;
+  color: var(--ink-3);
+}
+
+.ticket-row__count--note {
+  color: var(--amber-ink);
+}
+
+.ticket-row__count--note .icon {
+  color: var(--amber-ink);
+}
+
+.ticket-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@container (width < 760px) {
+  .admin-tickets__table,
+  .admin-tickets__table tbody,
+  .admin-tickets__table tr,
+  .admin-tickets__table tbody th,
+  .admin-tickets__table td {
+    display: block;
+  }
+
+  .admin-tickets__table thead {
+    display: none;
+  }
+
+  .admin-tickets__table tbody tr {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .admin-tickets__table tbody tr:hover th,
+  .admin-tickets__table tbody tr:hover td {
+    background: transparent;
+  }
+
+  .admin-tickets__table tbody th {
+    padding: 0 0 10px;
+    border: 0;
+    min-inline-size: 0;
+    background: transparent;
+  }
+
+  .admin-tickets__table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .admin-tickets__table td:nth-child(2)::before {
+    content: var(--col-2);
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+  }
+
+  .admin-tickets__table td:nth-child(3)::before {
+    content: var(--col-3);
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+  }
+
+  .admin-tickets__table td:nth-child(4)::before {
+    content: var(--col-4);
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+  }
+
+  .admin-tickets__table td:nth-child(5)::before {
+    content: var(--col-5);
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+  }
+
+  .admin-tickets__table td:nth-child(6) {
+    padding-top: 10px;
+    margin-top: 4px;
+    border-top: 1px dashed var(--line);
+    justify-content: flex-end;
+  }
+
+  .ticket-row__snippet {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+}
+
+/* ---------- 独立工单详情页（GitHub Issue 风格） ---------- */
+
+.ticket-page {
+  container-type: inline-size;
+  max-inline-size: 1120px;
+  padding-block: 24px 56px;
+}
+
+.ticket-breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block-end: 16px;
+}
+
+.ticket-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.ticket-back:hover {
+  color: var(--primary-ink);
+}
+
+.ticket-header {
+  display: grid;
+  gap: 12px;
+  padding-block-end: 20px;
+  border-bottom: 1px solid var(--line);
+  margin-block-end: 24px;
+}
+
+.ticket-header__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ticket-header__title {
+  margin: 0;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 680;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.ticket-header__num {
+  font-weight: 450;
+  color: var(--ink-3);
+  margin-inline-start: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-header__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+.ticket-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 两栏布局：默认单栏，容器足够宽时主对话 + 侧边栏 */
+.ticket-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .ticket-layout {
+    grid-template-columns: minmax(0, 1fr) 296px;
+  }
+}
+
+@supports (container-type: inline-size) {
+  @media (min-width: 900px) {
+    .ticket-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container (min-width: 840px) {
+    .ticket-layout {
+      grid-template-columns: minmax(0, 1fr) 296px;
+      gap: 28px;
+    }
+  }
+}
+
+/* 时间线 */
+.ticket-thread {
+  display: grid;
+  gap: 0;
+  min-inline-size: 0;
+}
+
+.ticket-post {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  min-inline-size: 0;
+}
+
+.ticket-post--staff {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--line));
+}
+
+.ticket-post--note {
+  background: color-mix(in srgb, var(--amber-tint) 42%, var(--surface));
+  border: 1px dashed var(--amber-line);
+}
+
+.ticket-post__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.ticket-post--staff .ticket-post__head {
+  background: color-mix(in srgb, var(--primary-50) 58%, var(--surface-2));
+}
+
+.ticket-post--note .ticket-post__head {
+  background: var(--amber-tint);
+  border-bottom-color: var(--amber-line);
+}
+
+.ticket-post__author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.ticket-post__name {
+  font-weight: 620;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ticket-post__name:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+
+.ticket-post__time {
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.ticket-post--note .ticket-post__time {
+  color: var(--amber-ink);
+}
+
+.ticket-post__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ticket-author-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  background: var(--surface);
+}
+
+.ticket-author-pill--staff {
+  color: var(--primary-ink);
+  border-color: var(--primary-200);
+  background: var(--primary-50);
+}
+
+.ticket-author-pill--note {
+  color: var(--amber-ink);
+  border-color: var(--amber-line);
+  background: var(--surface);
+}
+
+.ticket-author-pill .icon {
+  inline-size: 11px;
+  block-size: 11px;
+}
+
+.ticket-post__body {
+  padding: 18px;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 时间线连接线与事件节点 */
+.ticket-timeline-slot {
+  position: relative;
+  padding-block-start: 16px;
+}
+
+.ticket-timeline-slot::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 24px;
+  inset-block-start: 0;
+  inline-size: 2px;
+  block-size: 16px;
+  background: var(--line);
+}
+
+.ticket-event {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.ticket-event__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.ticket-event__icon .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.ticket-event__icon--resolved {
+  background: var(--green-tint);
+  border-color: var(--green-line);
+  color: var(--green-ink);
+}
+
+.ticket-event__icon--closed {
+  background: var(--h-stone-tint);
+  color: var(--h-stone-ink);
+}
+
+.ticket-event__icon--pending {
+  background: var(--amber-tint);
+  border-color: var(--amber-line);
+  color: var(--amber-ink);
+}
+
+.ticket-event__icon--progress {
+  background: var(--h-indigo-tint);
+  color: var(--h-indigo-ink);
+}
+
+.ticket-event__text {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ticket-event__text a {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ticket-event__text a:hover {
+  text-decoration: underline;
+}
+
+.ticket-event__time {
+  color: var(--ink-3);
+  margin-inline-start: 4px;
+  white-space: nowrap;
+}
+
+/* 回复编辑器 */
+.ticket-composer {
+  margin-block-start: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+.ticket-composer--note {
+  border-color: var(--amber-line);
+}
+
+.ticket-composer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.ticket-composer--note .ticket-composer__head {
+  background: var(--amber-tint);
+  border-bottom-color: var(--amber-line);
+}
+
+.ticket-composer--note .ticket-composer__head .u-muted {
+  color: var(--amber-ink);
+}
+
+.ticket-composer__modes {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.ticket-composer__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ticket-composer__mode[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 620;
+  box-shadow: var(--sh-1);
+}
+
+.ticket-composer__mode .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.ticket-composer__body {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.ticket-composer__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.ticket-composer__notice .icon {
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+}
+
+.ticket-composer__templates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ticket-template-btn {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ticket-template-btn:hover {
+  border-color: var(--primary-200);
+  color: var(--primary-ink);
+  background: var(--primary-50);
+}
+
+/* Auto-sizing textarea using field-sizing: content (progressive enhancement) */
+.ticket-composer__textarea {
+  width: 100%;
+  height: auto;
+  field-sizing: content;
+  min-block-size: 5lh;
+  max-block-size: 16lh;
+  resize: vertical;
+}
+
+.ticket-composer__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+}
+
+.ticket-composer__meta {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-composer__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ticket-closed-banner {
+  margin-block-start: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.ticket-closed-banner__text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+/* 右侧协作与属性侧边栏 */
+.ticket-sidebar {
+  display: grid;
+  gap: 16px;
+}
+
+.ticket-side-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.ticket-side-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ticket-side-card__title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ticket-side-field {
+  display: grid;
+  gap: 6px;
+}
+
+.ticket-side-field label,
+.ticket-side-field__label {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-weight: 550;
+}
+
+.ticket-side-field .select {
+  width: 100%;
+  min-block-size: 36px;
+  font-size: var(--fs-sm);
+}
+
+.ticket-assignee-list {
+  display: grid;
+  gap: 8px;
+}
+
+.ticket-assignee-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ticket-assignee-item__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.ticket-assignee-item__name {
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-assignee-item__name:hover {
+  color: var(--primary-ink);
+  text-decoration: underline;
+}
+
+.ticket-assignee-picker {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.ticket-assignee-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--ink);
+  text-align: left;
+}
+
+.ticket-assignee-option:hover {
+  background: var(--surface-2);
+}
+
+.ticket-assignee-option[aria-pressed='true'] {
+  background: var(--primary-50);
+  border-color: var(--primary-200);
+  color: var(--primary-ink);
+}
+
+.ticket-participants {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ticket-participant-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ticket-participant-link:hover {
+  border-color: var(--primary-200);
+  color: var(--primary-ink);
+}
+
+.ticket-submitter-dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-xs);
+}
+
+.ticket-submitter-dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ticket-submitter-dl dt {
+  color: var(--ink-3);
+}
+
+.ticket-submitter-dl dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ticket-status-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ticket-status-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ticket-status-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.ticket-status-btn[aria-pressed='true'] {
+  background: var(--primary-50);
+  border-color: var(--primary-200);
+  color: var(--primary-ink);
+  font-weight: 650;
+}
+
+.ticket-status-btn .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}

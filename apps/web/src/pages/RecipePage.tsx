@@ -1,7 +1,7 @@
 import { SiteLink } from '../components/SiteLink';
 import type { Dish, Review } from '@sytime/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DishReview } from '../components/DishReview';
 import { Picture } from '../components/Media';
 import { Empty, ErrorState, Icon, Loading, Stars, UserLine } from '../components/ui';
@@ -79,7 +79,6 @@ export function RecipePage() {
     ...endpoint<{ recipes: Review[] }>('/api/recipes', false),
     enabled: view === 'reviews',
   });
-  const days = [...new Set(menu.data?.records.map((r) => r.date) || [])].sort();
   const nextMenu = useQuery({
     ...endpoint<Menu>(
       '/api/menu' +
@@ -91,59 +90,94 @@ export function RecipePage() {
     enabled: view === 'daily',
     refetchInterval: 60000,
   });
-  const dailyRecords = [
-    ...new Map(
-      [...(menu.data?.records || []), ...(nextMenu.data?.records || [])].map((r) => [
-        r.record_key,
-        r,
-      ]),
-    ).values(),
-  ];
+  const menuRecords = menu.data?.records;
+  const nextMenuRecords = nextMenu.data?.records;
+  const days = useMemo(
+    () => [...new Set(menuRecords?.map((r) => r.date) || [])].sort(),
+    [menuRecords],
+  );
+  const dailyRecords = useMemo(
+    () => [
+      ...new Map(
+        [...(menuRecords || []), ...(nextMenuRecords || [])].map((r) => [r.record_key, r]),
+      ).values(),
+    ],
+    [menuRecords, nextMenuRecords],
+  );
   const day =
     (days.includes(params.date) ? params.date : undefined) ||
     days.find((d) => d >= today) ||
     days[0] ||
     '';
   const query = (params.q || '').trim().toLowerCase();
-  const places = [...new Set(menu.data?.records.map((r) => r.place).filter(Boolean) || [])];
-  const rows = (menu.data?.records || []).filter(
-    (r) =>
-      (!day || r.date === day) &&
-      (!params.place || r.place === params.place) &&
-      (!params.meal || r.time.includes(params.meal)) &&
-      (!query ||
-        r.name.toLowerCase().includes(query) ||
-        r.pinyin.includes(query) ||
-        r.pinyin_initials.includes(query)),
+  const places = useMemo(
+    () => [...new Set(menuRecords?.map((r) => r.place).filter(Boolean) || [])],
+    [menuRecords],
   );
-  const groups = new Map<string, Supply[]>();
-  for (const row of rows) {
-    const key = [
-      row.time.map((t) => meals[t]).join(' / ') || '课间加餐',
-      row.place || '地点未注明',
-      row.group,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    groups.set(key, [...(groups.get(key) || []), row]);
-  }
-  const advancedRows = (menu.data?.records || []).filter(
-    (r) =>
-      (!params.filter_date || r.date === params.filter_date) &&
-      (!params.place || r.place === params.place) &&
-      (!params.meal || r.time.includes(params.meal)) &&
-      (!params.category || r.group === params.category) &&
-      (params.spicy !== 'yes' || r.spicy === true) &&
-      (params.spicy !== 'no' || r.spicy === false) &&
-      (!params.rating || (r.rating_avg ?? 0) >= Number(params.rating)) &&
-      (!params.min_price || (r.price !== null && r.price >= Number(params.min_price))) &&
-      (!params.max_price || (r.price !== null && r.price <= Number(params.max_price))) &&
-      (!query ||
-        r.name.toLowerCase().includes(query) ||
-        r.pinyin.includes(query) ||
-        r.pinyin_initials.includes(query)),
+  const categories = useMemo(
+    () => [...new Set(menuRecords?.map((r) => r.group).filter(Boolean) || [])],
+    [menuRecords],
   );
-  const filteredDishes = [...new Map(advancedRows.map((r) => [r.dish_id, r])).values()];
+  const rows = useMemo(
+    () =>
+      (menuRecords || []).filter(
+        (r) =>
+          (!day || r.date === day) &&
+          (!params.place || r.place === params.place) &&
+          (!params.meal || r.time.includes(params.meal)) &&
+          (!query ||
+            r.name.toLowerCase().includes(query) ||
+            r.pinyin.includes(query) ||
+            r.pinyin_initials.includes(query)),
+      ),
+    [menuRecords, day, params.place, params.meal, query],
+  );
+  const groups = useMemo(() => {
+    const map = new Map<string, Supply[]>();
+    for (const row of rows) {
+      const key = [
+        row.time.map((t) => meals[t]).join(' / ') || '课间加餐',
+        row.place || '地点未注明',
+        row.group,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const list = map.get(key);
+      if (list) list.push(row);
+      else map.set(key, [row]);
+    }
+    return map;
+  }, [rows]);
+  const filteredDishes = useMemo(() => {
+    const advancedRows = (menuRecords || []).filter(
+      (r) =>
+        (!params.filter_date || r.date === params.filter_date) &&
+        (!params.place || r.place === params.place) &&
+        (!params.meal || r.time.includes(params.meal)) &&
+        (!params.category || r.group === params.category) &&
+        (params.spicy !== 'yes' || r.spicy === true) &&
+        (params.spicy !== 'no' || r.spicy === false) &&
+        (!params.rating || (r.rating_avg ?? 0) >= Number(params.rating)) &&
+        (!params.min_price || (r.price !== null && r.price >= Number(params.min_price))) &&
+        (!params.max_price || (r.price !== null && r.price <= Number(params.max_price))) &&
+        (!query ||
+          r.name.toLowerCase().includes(query) ||
+          r.pinyin.includes(query) ||
+          r.pinyin_initials.includes(query)),
+    );
+    return [...new Map(advancedRows.map((r) => [r.dish_id, r])).values()];
+  }, [
+    menuRecords,
+    params.filter_date,
+    params.place,
+    params.meal,
+    params.category,
+    params.spicy,
+    params.rating,
+    params.min_price,
+    params.max_price,
+    query,
+  ]);
   function write(row: Supply) {
     if (!session.token) return location.assign(loginUrl());
     if (session.user?.role === 'user') return location.assign(loginUrl());
@@ -492,7 +526,7 @@ export function RecipePage() {
                 onChange={(e) => update({ category: e.target.value || undefined })}
               >
                 <option value="">全部分类</option>
-                {[...new Set(menu.data?.records.map((r) => r.group).filter(Boolean))].map((g) => (
+                {categories.map((g) => (
                   <option key={g} value={g!}>
                     {g}
                   </option>
@@ -567,7 +601,7 @@ export function RecipePage() {
           ) : (
             <>
               <p className="muted">共 {filteredDishes.length} 道菜 · 按已发布的供应筛选</p>
-              <div className="menu-grid">{filteredDishes.map(renderSupply)}</div>
+              <div className="menu-grid menu-grid--catalog">{filteredDishes.map(renderSupply)}</div>
               {!filteredDishes.length && (
                 <Empty title="没有匹配的菜品" description="试试其他周次或筛选条件。" />
               )}

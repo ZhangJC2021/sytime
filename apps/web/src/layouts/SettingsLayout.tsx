@@ -16,6 +16,7 @@ export function SettingsLayout({
     defaultCollectionShops?: ReactNode;
     shopLayoutModeChoices?: ReactNode;
     showRoleHint?: ReactNode;
+    myTicketFilters?: ReactNode;
     myTicketList?: ReactNode;
   };
   bind?: {
@@ -328,6 +329,23 @@ export function SettingsLayout({
                     </div>
                   </div>
                   <div className="field">
+                    <label className="field__label" htmlFor="ticketCategory">
+                      {'工单分类'}
+                    </label>
+                    <select
+                      className="select"
+                      id="ticketCategory"
+                      name="ticketCategory"
+                      defaultValue="bug"
+                    >
+                      <option value="bug">{'问题反馈'}</option>
+                      <option value="feature">{'功能建议'}</option>
+                      <option value="account">{'账号与权限'}</option>
+                      <option value="content">{'内容纠错'}</option>
+                      <option value="other">{'其他'}</option>
+                    </select>
+                  </div>
+                  <div className="field">
                     <label className="field__label" htmlFor="ticketContent">
                       {'内容'}
                     </label>
@@ -369,7 +387,10 @@ export function SettingsLayout({
               </div>
             </form>
             <section className="section">
-              <h2 className="section__title u-mb-4">{'我的工单'}</h2>
+              <div className="my-tickets-head">
+                <h2 className="section__title">{'我的工单'}</h2>
+                {slots['myTicketFilters']}
+              </div>
               <div id="myTicketList" className="stack stack--md" aria-live="polite">
                 {slots['myTicketList']}
               </div>

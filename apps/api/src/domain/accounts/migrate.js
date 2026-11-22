@@ -9,6 +9,10 @@ module.exports = function migrateAccounts(db) {
     db.$client.exec('ALTER TABLE users ADD COLUMN sso_subject TEXT');
   if (!columns.includes('sso_issuer'))
     db.$client.exec('ALTER TABLE users ADD COLUMN sso_issuer TEXT');
+  for (const column of ['student_number', 'class_name'])
+    if (!columns.includes(column)) db.$client.exec(`ALTER TABLE users ADD COLUMN ${column} TEXT`);
+  if (!columns.includes('sso_profile_synced_at'))
+    db.$client.exec('ALTER TABLE users ADD COLUMN sso_profile_synced_at INTEGER');
   db.$client.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS users_sso_subject ON users(sso_issuer,sso_subject)',
   );

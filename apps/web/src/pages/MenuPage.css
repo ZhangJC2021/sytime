@@ -102,6 +102,10 @@
   gap: 1.25rem;
   background: var(--surface, var(--bg));
 }
+.menu-grid--catalog .menu-dish:nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 7.5rem;
+}
 .menu-dish__top,
 .menu-dish__foot {
   display: flex;

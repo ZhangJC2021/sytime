@@ -48,7 +48,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('sytime:session-expired', expired);
   }, []);
   useEffect(() => {
-    if (profile.data) localStorage.setItem('user', JSON.stringify(profile.data.user));
+    if (profile.data) {
+      localStorage.setItem('user', JSON.stringify(profile.data.user));
+      if (profile.data.user.sso_sync_required && !location.pathname.endsWith('login.html')) {
+        const next = location.pathname + location.search + location.hash;
+        location.replace('/api/sso/start?purpose=sync&next=' + encodeURIComponent(next));
+      }
+    }
   }, [profile.data]);
   return (
     <SessionContext

@@ -32,18 +32,71 @@ final class SmokeTests: XCTestCase {
     app.buttons["走进苏中"].tap()
     let atlas = app.otherElements["campus-atlas"]
     XCTAssertTrue(atlas.waitForExistence(timeout: 10))
-    let landmark = atlas.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "春雨池"))
-      .firstMatch
-    XCTAssertTrue(landmark.exists)
-    let original = landmark.frame
-    atlas.pinch(withScale: 1.35, velocity: 1)
-    XCTAssertGreaterThan(landmark.frame.width, original.width)
+    func expectCamera(_ text: String) {
+      let expectation = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "value CONTAINS %@", text), object: atlas)
+      XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 3), .completed)
+    }
+    XCTAssertGreaterThan(atlas.buttons.count, 5)
+    let initial = XCTAttachment(screenshot: app.screenshot())
+    initial.name = "校园地图初始视角"
+    initial.lifetime = .keepAlways
+    add(initial)
+    expectCamera("俯仰 32°")
+    atlas.pinch(withScale: 1.6, velocity: 1)
+    XCTAssertFalse((atlas.value as? String ?? "").contains("缩放 1.00"))
+    let zoomed = atlas.value as? String
     atlas.rotate(.pi / 5, withVelocity: 1)
-    XCTAssertNotEqual(atlas.value as? String, "0°")
-    XCTAssertNotEqual(landmark.frame.midX, original.midX)
+    XCTAssertNotEqual(atlas.value as? String, zoomed)
+    app.buttons["朝北查看"].tap()
+    expectCamera("方位 0°")
+    app.buttons["调整地图俯仰"].tap()
+    expectCamera("俯仰 55°")
+    app.segmentedControls["campus-mode"].buttons["2D"].tap()
+    expectCamera("俯仰 0°")
+    XCTAssertFalse(app.buttons["调整地图俯仰"].exists)
+    app.segmentedControls["campus-mode"].buttons["实验性"].tap()
+    expectCamera("俯仰 42°")
+    let experimental = XCTAttachment(screenshot: app.screenshot())
+    experimental.name = "实验性校园地图"
+    experimental.lifetime = .keepAlways
+    add(experimental)
+    atlas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.25))
+      .press(
+        forDuration: 0.05,
+        thenDragTo: atlas.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.25)))
     app.buttons["回到校园全景"].tap()
-    XCTAssertEqual(atlas.value as? String, "0°")
-    XCTAssertTrue(landmark.exists)
+    expectCamera("方位 -18°")
+    expectCamera("缩放 1.00")
+    app.segmentedControls["campus-mode"].buttons["2.5D"].tap()
+    app.buttons["回到校园全景"].tap()
+    expectCamera("方位 -22°")
+    expectCamera("俯仰 32°")
+    let overview = XCTAttachment(screenshot: app.screenshot())
+    overview.name = "立体校园地图"
+    overview.lifetime = .keepAlways
+    add(overview)
+    atlas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).doubleTap()
+    expectCamera("缩放 1.70")
+    atlas.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "操场"))
+      .firstMatch.twoFingerTap()
+    expectCamera("缩放 1.00")
+    let gestures = XCTAttachment(screenshot: app.screenshot())
+    gestures.name = "双指交互后地图"
+    gestures.lifetime = .keepAlways
+    add(gestures)
+    let gate = atlas.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "智德之门")).firstMatch
+    XCTAssertTrue(gate.isHittable)
+    gate.tap()
+    XCTAssertTrue(app.navigationBars["智德之门"].waitForExistence(timeout: 5))
+    app.segmentedControls["campus-mode"].buttons["实验性"].tap()
+    expectCamera("实验性")
+    XCTAssertTrue(app.navigationBars["智德之门"].exists)
+    let detail = XCTAttachment(screenshot: app.screenshot())
+    detail.name = "地图地点详情与模式切换"
+    detail.lifetime = .keepAlways
+    add(detail)
+    app.buttons["完成"].tap()
   }
 
   @MainActor func testRotationDoesNotLoseCampus() throws {
@@ -63,6 +116,46 @@ final class SmokeTests: XCTestCase {
     shot.lifetime = .keepAlways
     add(shot)
     XCUIDevice.shared.orientation = .portrait
+  }
+
+  @MainActor func testLoginRequiresConsentForEveryEntryAndKeyboardSubmit() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-serverURL", "http://127.0.0.1:1"]
+    app.launch()
+    let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "我的"))
+      .firstMatch
+    XCTAssertTrue(mine.waitForExistence(timeout: 10))
+    mine.tap()
+    app.buttons["登录"].tap()
+    let consent = app.buttons["loginConsent"]
+    XCTAssertTrue(consent.waitForExistence(timeout: 5))
+    XCTAssertEqual(consent.value as? String, "未勾选")
+    XCTAssertTrue(app.links["loginTerms"].exists)
+    XCTAssertTrue(app.links["loginPrivacy"].exists)
+    app.buttons["通过社盟账号登录"].tap()
+    XCTAssertTrue(app.staticTexts["loginConsentHint"].exists)
+    app.buttons["使用账号密码登录"].tap()
+    XCTAssertFalse(app.textFields["loginUsername"].exists)
+    consent.tap()
+    app.buttons["使用账号密码登录"].tap()
+    XCTAssertTrue(app.textFields["loginUsername"].waitForExistence(timeout: 5))
+    XCTAssertEqual(consent.value as? String, "未勾选")
+    app.textFields["loginUsername"].tap()
+    app.textFields["loginUsername"].typeText("consent-test")
+    app.secureTextFields["loginPassword"].tap()
+    app.secureTextFields["loginPassword"].typeText("InvalidPassword1\n")
+    XCTAssertTrue(app.staticTexts["loginConsentHint"].waitForExistence(timeout: 3))
+    XCTAssertFalse(app.staticTexts["loginError"].waitForExistence(timeout: 2))
+    app.buttons["submitLogin"].tap()
+    XCTAssertFalse(app.staticTexts["loginError"].waitForExistence(timeout: 2))
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "协议未勾选时阻止登录"
+    shot.lifetime = .keepAlways
+    add(shot)
+    consent.tap()
+    XCTAssertEqual(consent.value as? String, "已勾选")
+    XCTAssertFalse(app.staticTexts["loginConsentHint"].exists)
+    XCTAssertEqual(app.textFields["loginUsername"].value as? String, "consent-test")
   }
 
   @MainActor func testLiveFoodAndLoginForms() throws {
@@ -89,7 +182,9 @@ final class SmokeTests: XCTestCase {
     let login = app.buttons["登录"]
     if login.waitForExistence(timeout: 5) {
       login.tap()
+      app.buttons["loginConsent"].tap()
       app.buttons["使用账号密码登录"].tap()
+      app.buttons["loginConsent"].tap()
       let username = app.textFields["loginUsername"]
       XCTAssertTrue(username.waitForExistence(timeout: 10))
       username.tap()

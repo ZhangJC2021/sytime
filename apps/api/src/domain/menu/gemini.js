@@ -34,7 +34,7 @@ class GeminiClient {
       cost_reported: false,
     };
   }
-  async request({ name, schema, prompt, images, validateResult }) {
+  async request({ name, schema, prompt, images, validateResult, refresh = false }) {
     const boxes = ['menu_layout', 'menu_records'].includes(name);
     if (boxes)
       prompt +=
@@ -52,7 +52,7 @@ class GeminiClient {
       ]),
     );
     const file = this.cacheDir && path.join(this.cacheDir, identity + '.json');
-    if (file) {
+    if (file && !refresh) {
       try {
         const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
         if (validate(cached)) {

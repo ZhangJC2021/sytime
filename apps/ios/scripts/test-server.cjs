@@ -47,7 +47,14 @@ async function api(url, method, body, token) {
     ['ios_admin', 'operator'],
     ['ios_user', 'user'],
   ]) {
-    const id = Number(query(db, 'INSERT INTO users(username,nickname,password_hash,role) VALUES(?,?,?,?)').run(username, username, require('bcrypt').hashSync('CampusTest2026', 4), role).lastInsertRowid);
+    const id = Number(
+      query(db, 'INSERT INTO users(username,nickname,password_hash,role) VALUES(?,?,?,?)').run(
+        username,
+        username,
+        require('bcrypt').hashSync('CampusTest2026', 4),
+        role,
+      ).lastInsertRowid,
+    );
     query(db, 'UPDATE users SET display_id=? WHERE id=?').run(String(id), id);
     accounts[username] = await api('/api/login', 'POST', { username, password: 'CampusTest2026' });
   }

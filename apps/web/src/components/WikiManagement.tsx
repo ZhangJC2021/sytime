@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, endpoint, formValues, queryClient, formatTime } from '../lib/api';
 import { Confirm, Empty, ErrorState, Field, Loading, Submit, useToast } from './ui';
+import { PersonLink } from './PersonLink';
 import { SiteLink } from './SiteLink';
 import type { WikiDirectory, WikiEntry, WikiFolder, WikiRevision } from '../pages/WikiPage';
 import '../pages/WikiPage.css';
@@ -261,7 +262,7 @@ export function WikiManagement() {
                             版本 #{r.id} · {formatTime(r.created_at)}
                           </SiteLink>
                           <p>
-                            {r.nickname} · {r.summary}
+                            <PersonLink id={r.user_id}>{r.nickname}</PersonLink> · {r.summary}
                           </p>
                         </div>
                         <button

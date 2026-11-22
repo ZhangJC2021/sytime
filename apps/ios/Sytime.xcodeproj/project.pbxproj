@@ -13,7 +13,6 @@
 		0C9265D66F39217B5126A48C /* ShopsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41DEC758D9F4B3D5974653F7 /* ShopsView.swift */; };
 		0F6400EF35F1C9A35576257F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B927EFDA99C2F7FCC6552C8C /* HomeView.swift */; };
 		10FB390DAD00A2CB54BEDBDE /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 925EC9E7DD015FA3CABFC577 /* APIClient.swift */; };
-		14568FC46EB8B9926F1691BB /* Campus-light.png in Resources */ = {isa = PBXBuildFile; fileRef = BD777E3778B01D8D5479B278 /* Campus-light.png */; };
 		1A575AF32E6AFCD53C35F630 /* LiveAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4ACEC1F7BA7819E4F21291C /* LiveAPITests.swift */; };
 		1B3602FFB1B9F0E17E7D17D2 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE68D85C310A9762E6F7EE06 /* JSONValue.swift */; };
 		1E20645EEC2290DFF890C745 /* CommunityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB359B9B7971314C0A309C1F /* CommunityView.swift */; };
@@ -26,11 +25,13 @@
 		767BF5077EF1B0BD2A77E227 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E29FCCAB61FDF343941EA9 /* Components.swift */; };
 		7F7A5128937DC82050C7F4ED /* FoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752CA73ED1BC8301F00113F8 /* FoodView.swift */; };
 		973E697C693D39B826AC9C00 /* AdminView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01F16E939377C088F0DBCB4 /* AdminView.swift */; };
-		97A0DFAC2F24B4AF357861BF /* Campus-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 43D79194E76C948DA11CC439 /* Campus-dark.png */; };
 		A2F32BA0744D9ABDDA77C5FD /* CampusPlaces.json in Resources */ = {isa = PBXBuildFile; fileRef = EF296824A3BE5F0262956925 /* CampusPlaces.json */; };
 		D602ECB25DD04E1B9DD64766 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203865554CB21278AC3D7B67 /* AppModel.swift */; };
 		D788DBF7F97E3F3BE22A86C8 /* CampusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAC3F643CCCEB4620F9E0A0 /* CampusView.swift */; };
 		DBE12030767A4E622989CBB0 /* SytimeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B722EF4E3A9CC6F2F22C62BA /* SytimeApp.swift */; };
+		E410D313B399280DD35B3948 /* CampusMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F323C7DC185BE01C4370BA4D /* CampusMapTests.swift */; };
+		E6FF9188DAAE5E48D8E7C2C6 /* CampusAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8165EFC85655D0E997723E76 /* CampusAtlas.swift */; };
+		F46493D1B13BCCCAEF6590F3 /* CampusScene.json in Resources */ = {isa = PBXBuildFile; fileRef = FF3705E2779C203D0BE06BD2 /* CampusScene.json */; };
 		F7B7555A6927686A7247F91C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DE857FE91ED856CF2400B019 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
@@ -58,7 +59,6 @@
 		27E29FCCAB61FDF343941EA9 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		41DEC758D9F4B3D5974653F7 /* ShopsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopsView.swift; sourceTree = "<group>"; };
 		43472F825BFCF791F38DB4EA /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
-		43D79194E76C948DA11CC439 /* Campus-dark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Campus-dark.png"; sourceTree = "<group>"; };
 		483F281DF5CA8DAD4D9A5CA5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		520177513AC6B63D9F3FC858 /* SytimeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SytimeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5F9FBDE21F64503CCD0C5471 /* NativeMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMarkdown.swift; sourceTree = "<group>"; };
@@ -66,12 +66,12 @@
 		752CA73ED1BC8301F00113F8 /* FoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodView.swift; sourceTree = "<group>"; };
 		7C1E54D209E9B34777B5FE38 /* CoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreTests.swift; sourceTree = "<group>"; };
 		801CD5F95FD44CACC6C41224 /* WikiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WikiView.swift; sourceTree = "<group>"; };
+		8165EFC85655D0E997723E76 /* CampusAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CampusAtlas.swift; sourceTree = "<group>"; };
 		925EC9E7DD015FA3CABFC577 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		A01F16E939377C088F0DBCB4 /* AdminView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminView.swift; sourceTree = "<group>"; };
 		B722EF4E3A9CC6F2F22C62BA /* SytimeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SytimeApp.swift; sourceTree = "<group>"; };
 		B927EFDA99C2F7FCC6552C8C /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		BB359B9B7971314C0A309C1F /* CommunityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityView.swift; sourceTree = "<group>"; };
-		BD777E3778B01D8D5479B278 /* Campus-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Campus-light.png"; sourceTree = "<group>"; };
 		BE68D85C310A9762E6F7EE06 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
 		C4ACEC1F7BA7819E4F21291C /* LiveAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveAPITests.swift; sourceTree = "<group>"; };
 		D0CD43EE3A34AAB4E2AE7843 /* SytimeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SytimeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -81,6 +81,8 @@
 		EAC7C9A13C56982BA1F136C5 /* Sytime.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Sytime.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EC529A5432862301125A6453 /* FanZhongyan.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = FanZhongyan.png; sourceTree = "<group>"; };
 		EF296824A3BE5F0262956925 /* CampusPlaces.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CampusPlaces.json; sourceTree = "<group>"; };
+		F323C7DC185BE01C4370BA4D /* CampusMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CampusMapTests.swift; sourceTree = "<group>"; };
+		FF3705E2779C203D0BE06BD2 /* CampusScene.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CampusScene.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -99,9 +101,8 @@
 			isa = PBXGroup;
 			children = (
 				6ECE30E1A13A67F9199B2731 /* Assets.xcassets */,
-				43D79194E76C948DA11CC439 /* Campus-dark.png */,
-				BD777E3778B01D8D5479B278 /* Campus-light.png */,
 				EF296824A3BE5F0262956925 /* CampusPlaces.json */,
+				FF3705E2779C203D0BE06BD2 /* CampusScene.json */,
 				EC529A5432862301125A6453 /* FanZhongyan.png */,
 				483F281DF5CA8DAD4D9A5CA5 /* Info.plist */,
 				DE857FE91ED856CF2400B019 /* PrivacyInfo.xcprivacy */,
@@ -124,6 +125,7 @@
 			children = (
 				14704062F818FB7E695DE586 /* AccountView.swift */,
 				A01F16E939377C088F0DBCB4 /* AdminView.swift */,
+				8165EFC85655D0E997723E76 /* CampusAtlas.swift */,
 				0BAC3F643CCCEB4620F9E0A0 /* CampusView.swift */,
 				BB359B9B7971314C0A309C1F /* CommunityView.swift */,
 				752CA73ED1BC8301F00113F8 /* FoodView.swift */,
@@ -161,6 +163,7 @@
 			isa = PBXGroup;
 			children = (
 				E1076792DF31C1D8469D82A0 /* APIClientTests.swift */,
+				F323C7DC185BE01C4370BA4D /* CampusMapTests.swift */,
 				7C1E54D209E9B34777B5FE38 /* CoreTests.swift */,
 				C4ACEC1F7BA7819E4F21291C /* LiveAPITests.swift */,
 			);
@@ -250,13 +253,14 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					6B9D1B20805E9998DCA921B6 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 597476G224;
+						ProvisioningStyle = Automatic;
 					};
 					A8A86A4D3BAF13D3CD148D19 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 597476G224;
 					};
 					FCA56AC69D5BD3C8E1DAA19C = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = 597476G224;
 						TestTargetID = 6B9D1B20805E9998DCA921B6;
 					};
 				};
@@ -288,9 +292,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				5CEDA17B4E038DD1E7FADDD0 /* Assets.xcassets in Resources */,
-				97A0DFAC2F24B4AF357861BF /* Campus-dark.png in Resources */,
-				14568FC46EB8B9926F1691BB /* Campus-light.png in Resources */,
 				A2F32BA0744D9ABDDA77C5FD /* CampusPlaces.json in Resources */,
+				F46493D1B13BCCCAEF6590F3 /* CampusScene.json in Resources */,
 				493D735936DEFC8996ADACD8 /* FanZhongyan.png in Resources */,
 				F7B7555A6927686A7247F91C /* PrivacyInfo.xcprivacy in Resources */,
 			);
@@ -315,6 +318,7 @@
 				3E4C6180DCF621D35D1DAA38 /* AccountView.swift in Sources */,
 				973E697C693D39B826AC9C00 /* AdminView.swift in Sources */,
 				D602ECB25DD04E1B9DD64766 /* AppModel.swift in Sources */,
+				E6FF9188DAAE5E48D8E7C2C6 /* CampusAtlas.swift in Sources */,
 				D788DBF7F97E3F3BE22A86C8 /* CampusView.swift in Sources */,
 				1E20645EEC2290DFF890C745 /* CommunityView.swift in Sources */,
 				767BF5077EF1B0BD2A77E227 /* Components.swift in Sources */,
@@ -334,6 +338,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				70F2B5CF6E98122B7F1A63AB /* APIClientTests.swift in Sources */,
+				E410D313B399280DD35B3948 /* CampusMapTests.swift in Sources */,
 				04F2E872819B4E7A48E2E9D5 /* CoreTests.swift in Sources */,
 				1A575AF32E6AFCD53C35F630 /* LiveAPITests.swift in Sources */,
 			);
@@ -361,13 +366,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sytime/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -408,9 +414,9 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 597476G224;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -444,7 +450,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.SytimeUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime.SytimeUITests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Sytime;
@@ -485,9 +491,9 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 597476G224;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -528,7 +534,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.SytimeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime.SytimeTests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sytime.app/Sytime";
@@ -545,7 +551,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.SytimeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime.SytimeTests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sytime.app/Sytime";
@@ -558,13 +564,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sytime/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -581,7 +588,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.szzxai.sytime.SytimeUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baimoqilin.sytime.SytimeUITests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Sytime;

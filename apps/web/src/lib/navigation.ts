@@ -135,12 +135,40 @@ export function shopFilters(search: Record<string, string>, user: User | null) {
     ...sorting,
   };
 }
+export const SHOPS_PAGE_SIZE = 20;
 export function shopsPath(filters: Record<string, string>) {
-  return `/api/shops?${new URLSearchParams(
+  const page = Math.max(1, Number(filters.page) || 1);
+  const params = new URLSearchParams(
     Object.entries(filters)
-      .filter(([key, value]) => !!value && key !== 'page')
+      .filter(([key, value]) => !!value && key !== 'page' && key !== 'limit')
       .sort(([a], [b]) => a.localeCompare(b)),
-  )}`;
+  );
+  params.set('limit', String(SHOPS_PAGE_SIZE));
+  params.set('page', String(page));
+  return `/api/shops?${params}`;
+}
+const SHOP_MAP_KEYS = new Set([
+  'type',
+  'q',
+  'distance_min_m',
+  'distance_max_m',
+  'walk_min',
+  'walk_max',
+  'likes_min',
+  'likes_max',
+  'reviews_min',
+  'reviews_max',
+  'rating_min',
+  'rating_max',
+]);
+export function shopMapPointsPath(filters: Record<string, string>) {
+  const params = new URLSearchParams(
+    Object.entries(filters)
+      .filter(([key, value]) => !!value && SHOP_MAP_KEYS.has(key))
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  const qs = params.toString();
+  return qs ? `/api/shops/map-points?${qs}` : '/api/shops/map-points';
 }
 /** Intent preloading and actual navigation share the same query cache and request. */
 export async function preloadPage(name: string, search: Record<string, unknown>) {
@@ -172,6 +200,8 @@ export async function preloadPage(name: string, search: Record<string, unknown>)
     );
   } else if (name === 'shop' && search.id) {
     requests.push([`/api/shops/${search.id}`, true], ['/api/shops/meta', true]);
+  } else if (name === 'ticket' && /^[1-9]\d*$/.test(String(search.id))) {
+    requests.push([`/api/tickets/${search.id}`, true]);
   } else if (name === 'announcements') requests.push(['/api/announcements', false]);
   // Query errors remain available to each page's existing retry and error UI.
   await Promise.all(

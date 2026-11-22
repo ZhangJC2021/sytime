@@ -107,7 +107,7 @@ class ModelClient {
     };
     this.onRequest = onRequest;
   }
-  async request({ name, schema, prompt, images, validateResult }) {
+  async request({ name, schema, prompt, images, validateResult, refresh = false }) {
     const ajv = new Ajv({ strict: true, allErrors: true }),
       validate = ajv.compile(schema);
     const identity = sha256(
@@ -118,14 +118,15 @@ class ModelClient {
         this.config.model,
         this.config.response_format || 'json_schema',
         this.config.thinking,
+        this.config.reasoning_effort,
         name,
         schema,
         prompt,
-        images.map((image) => sha256(image.data)),
+        images.map((image) => [sha256(image.data), image.detail || 'high']),
       ]),
     );
     const cacheFile = this.cacheDir && path.join(this.cacheDir, identity + '.json');
-    if (cacheFile) {
+    if (cacheFile && !refresh) {
       try {
         const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
         if (validate(cached)) {
@@ -161,7 +162,10 @@ class ModelClient {
         content.push({ type: 'text', text: image.label || '菜单图片' });
         content.push({
           type: 'image_url',
-          image_url: { url: 'data:image/png;base64,' + image.data.toString('base64') },
+          image_url: {
+            url: 'data:image/png;base64,' + image.data.toString('base64'),
+            detail: image.detail || 'high',
+          },
         });
       }
       const body = {
@@ -172,7 +176,7 @@ class ModelClient {
           type: 'json_schema',
           json_schema: { name, strict: true, schema: transportSchema(schema) },
         },
-        max_tokens: 16384,
+        max_completion_tokens: 32768,
       };
       if (this.config.response_format === 'json_object') {
         content[0].text +=
@@ -180,6 +184,7 @@ class ModelClient {
         body.response_format = { type: 'json_object' };
       }
       if (this.config.thinking) body.thinking = { type: this.config.thinking };
+      if (this.config.reasoning_effort) body.reasoning_effort = this.config.reasoning_effort;
       if (this.config.provider === 'openrouter') {
         body.provider = { require_parameters: true };
       }
@@ -197,7 +202,7 @@ class ModelClient {
           body: JSON.stringify(body),
           signal: AbortSignal.any([
             ...(this.signal ? [this.signal] : []),
-            AbortSignal.timeout(120000),
+            AbortSignal.timeout(300000),
           ]),
         });
       } catch (error) {

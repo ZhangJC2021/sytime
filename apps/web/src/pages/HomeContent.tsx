@@ -3,14 +3,18 @@ export function HomeContent() {
   return (
     <main id="main" className="landing">
       <section className="landing-hero" aria-labelledby="homeTitle">
-        <img
-          className="landing-hero__statue"
-          src="/img/fan-zhongyan-user.png"
-          alt="范仲淹像的绿色与白色剪影"
-          width="160"
-          height="390"
-          fetchPriority="high"
-        ></img>
+        <picture style={{ display: 'contents' }}>
+          <source type="image/webp" srcSet="/img/fan-zhongyan-user.webp" />
+          <img
+            className="landing-hero__statue"
+            src="/img/fan-zhongyan-user.png"
+            alt="范仲淹像的绿色与白色剪影"
+            width="160"
+            height="390"
+            fetchPriority="high"
+            decoding="async"
+          />
+        </picture>
         <h1 id="homeTitle">
           {'苏州中学最大的'}
           <br></br>
@@ -38,7 +42,7 @@ export function HomeContent() {
           </div>
           <ul className="landing-teams" aria-label="开发团队">
             <li className="landing-team">
-              <img src="/img/team-vc.svg" alt="橙子切面标志" width="48" height="48"></img>
+              <img src="/img/team-vc.svg" alt="橙子切面标志" width="48" height="48" />
               <span>{'苏州中学人工智能实验室'}</span>
             </li>
             <li className="landing-team">
@@ -47,7 +51,7 @@ export function HomeContent() {
                 alt="苏州中学软件开发社简化标志"
                 width="48"
                 height="48"
-              ></img>
+              />
               <span>{'苏州中学软件开发社'}</span>
             </li>
           </ul>

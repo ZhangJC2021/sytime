@@ -19,7 +19,9 @@ function LegalPage({
           <p className="page-head__desc">生效与更新日期：{updatedAt}</p>
         </div>
       </header>
-      <article className="legal-content" aria-label={title}>{children}</article>
+      <article className="legal-content" aria-label={title}>
+        {children}
+      </article>
     </main>
   );
 }
@@ -176,7 +178,8 @@ export function TermsPage() {
             ，允许我方在本平台及关联校园展示、缓存、修改格式、汇编、传播及用于平台改进。
           </li>
           <li>
-            <strong>侵权责任自负</strong>：您保证您上传或发布的所有内容均不侵犯任何第三方的合法权益。
+            <strong>侵权责任自负</strong>
+            ：您保证您上传或发布的所有内容均不侵犯任何第三方的合法权益。
             <strong>
               如因您的内容引发任何投诉、索赔或诉讼，均由您本人独立承担全部法律与经济责任；若因此给我方或苏州中学造成任何损失或不良影响，您应予全额赔偿。
             </strong>
@@ -262,7 +265,8 @@ export function PrivacyPage() {
           <strong>苏州中学人工智能实验室</strong>
           （以下简称“我方”）高度重视用户的个人信息保护。本《隐私政策》旨在清晰说明当您使用
           <strong>拾光酥糕</strong>
-          （包括网页端及 iOS 客户端，以下简称“本平台”）时，我方如何收集、使用、存储、共享和保护您的信息，以及您所享有的权利。
+          （包括网页端及 iOS
+          客户端，以下简称“本平台”）时，我方如何收集、使用、存储、共享和保护您的信息，以及您所享有的权利。
         </p>
         <p>
           <strong>【重要提示】</strong>
@@ -321,8 +325,9 @@ export function PrivacyPage() {
         <h3>4. 设备、日志与安全审计信息</h3>
         <ul>
           <li>
-            <strong>访问与限流日志</strong>：为防止恶意刷接口、暴力请求及保障服务稳定，服务端会读取您的{' '}
-            <strong>IP 地址</strong>用于接口频率限制；
+            <strong>访问与限流日志</strong>
+            ：为防止恶意刷接口、暴力请求及保障服务稳定，服务端会读取您的 <strong>IP 地址</strong>
+            用于接口频率限制；
           </li>
           <li>
             <strong>登录活跃记录</strong>
@@ -337,8 +342,8 @@ export function PrivacyPage() {
         <h3>5. Cookie 与本地存储（Local Storage）</h3>
         <ul>
           <li>
-            <strong>Cookie</strong>：我们使用必要的 HttpOnly Cookie（如{' '}
-            <code>sytime_session</code>、<code>sytime_oidc</code>、<code>sytime_appeal</code>
+            <strong>Cookie</strong>：我们使用必要的 HttpOnly Cookie（如 <code>sytime_session</code>
+            、<code>sytime_oidc</code>、<code>sytime_appeal</code>
             ）来维持您的登录会话状态、保障社盟单点登录及申诉流程的安全校验。
           </li>
           <li>
@@ -367,7 +372,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>第三方技术服务</strong>：本平台接入<strong>社盟身份认证服务</strong>（
-            <code>szzxclubunion.cn</code>）用于完成您的学生身份核验与单点登录跳转；同时「校园地图」与「三元坊必吃榜」集成
+            <code>szzxclubunion.cn</code>
+            ）用于完成您的学生身份核验与单点登录跳转；同时「校园地图」与「三元坊必吃榜」集成
             <strong>高德地图服务（AMap）</strong>
             用于地图渲染、点位展示及距离计算。在使用相关页面时，高德地图服务方可能会按照其自身的隐私政策接收必要的网络请求信息。
           </li>

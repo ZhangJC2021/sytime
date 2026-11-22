@@ -31,6 +31,7 @@ function SettingsContent() {
   const [sortingDraft, setSortingDraft] = useState<{ sort: ShopSort; order: ShopOrder } | null>(
     null,
   );
+  const [ticketFilter, setTicketFilter] = useState<'all' | 'open' | 'resolved' | 'closed'>('all');
   const { logout } = useSession();
   const toast = useToast();
   const [panel, setPanel] = usePanel(['security', 'site', 'tickets', 'messages'], 'security');
@@ -40,7 +41,17 @@ function SettingsContent() {
     endpoint<{ collections: Collection[] }>('/api/collections?section=shops'),
   );
   const tickets = useQuery({
-    ...endpoint<{ tickets: Ticket[] }>('/api/tickets/mine'),
+    ...endpoint<{
+      tickets: Ticket[];
+      status_counts?: {
+        all: number;
+        open: number;
+        pending: number;
+        in_progress: number;
+        resolved: number;
+        closed: number;
+      };
+    }>(`/api/tickets/mine?status=${ticketFilter}`),
     enabled: panel === 'tickets',
   });
   const user = profile.data?.user;
@@ -114,11 +125,14 @@ function SettingsContent() {
           title: body.ticketTitle,
           content: body.ticketContent,
           visibility: body.ticketVisibility,
+          category: body.ticketCategory || 'other',
         },
       }),
     onSuccess: () => {
-      toast('工单已提交，请等待处理');
-      queryClient.invalidateQueries({ queryKey: ['/api/tickets/mine'] });
+      toast('工单已提交，点击列表项可随时跟进对话');
+      queryClient.invalidateQueries({
+        predicate: (q) => String(q.queryKey[0]).startsWith('/api/tickets/mine'),
+      });
     },
     onError: (e) => toast(e.message, 'error'),
   });
@@ -337,6 +351,29 @@ function SettingsContent() {
       user.role === 'user'
         ? '普通用户始终展示权限等级，无需设置。'
         : '关闭后，你的权限等级标签将不在评价等位置显示。',
+    myTicketFilters: tickets.data?.status_counts?.all ? (
+      <div className="ticket-filter-pills" role="group" aria-label="按状态筛选我的工单">
+        {(
+          [
+            ['all', '全部', tickets.data.status_counts.all],
+            ['open', '进行中', tickets.data.status_counts.open],
+            ['resolved', '已解决', tickets.data.status_counts.resolved],
+            ['closed', '已关闭', tickets.data.status_counts.closed],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            className="ticket-filter-pill"
+            aria-pressed={ticketFilter === key}
+            onClick={() => setTicketFilter(key)}
+          >
+            <span>{label}</span>
+            <span className="ticket-filter-pill__count">{count}</span>
+          </button>
+        ))}
+      </div>
+    ) : null,
     myTicketList: tickets.isPending ? (
       <Loading />
     ) : tickets.error ? (
@@ -344,7 +381,13 @@ function SettingsContent() {
     ) : tickets.data?.tickets.length ? (
       tickets.data.tickets.map((t) => <TicketCard ticket={t} key={t.id} />)
     ) : (
-      <Empty icon="clipboard" title="暂无工单" description="遇到问题可以提交工单。" />
+      <Empty
+        icon="clipboard"
+        title={ticketFilter === 'all' ? '暂无工单' : '该状态下暂无工单'}
+        description={
+          ticketFilter === 'all' ? '遇到问题可以提交工单，提交后可随时进入对话跟进。' : undefined
+        }
+      />
     ),
   };
   return (

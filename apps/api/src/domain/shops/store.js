@@ -12,43 +12,70 @@ const path = require('node:path');
 // 预设类型；上传时也可使用「其他/自定义」
 const SHOP_TYPES = ['面馆', '小吃', '饮品', '快餐', '甜点', '正餐'];
 // 排序：白名单，键 -> SQL（tie-break 名称与 id，保证结果稳定）
-const CAMPUS_ORDER = 'campus_distance_m ASC, campus_walk_min ASC, name COLLATE NOCASE ASC, id ASC';
+const CAMPUS_ORDER =
+  'shops.campus_distance_m ASC, shops.campus_walk_min ASC, shops.name COLLATE NOCASE ASC, shops.id ASC';
+const LIKES_COUNT = 'COALESCE(sl.likes_count, 0)';
+const REVIEWS_COUNT = 'COALESCE(sr.reviews_count, 0)';
+const RATING_AVERAGE = 'sr.rating_avg_raw';
+const ENGAGEMENT_JOINS = `
+  LEFT JOIN (
+    SELECT shop_id, COUNT(*) AS likes_count
+    FROM shop_likes
+    GROUP BY shop_id
+  ) sl ON sl.shop_id = shops.id
+  LEFT JOIN (
+    SELECT shop_id,
+      COUNT(*) AS reviews_count,
+      COUNT(rating) AS ratings_count,
+      AVG(rating) AS rating_avg_raw,
+      ROUND(AVG(rating), 2) AS rating_avg
+    FROM shop_reviews
+    GROUP BY shop_id
+  ) sr ON sr.shop_id = shops.id`;
 const SORTS = {
   campus: CAMPUS_ORDER,
-  walk: 'campus_walk_min ASC, campus_distance_m ASC, name COLLATE NOCASE ASC, id ASC',
-  az: 'name COLLATE NOCASE ASC, id ASC',
+  walk: 'shops.campus_walk_min ASC, shops.campus_distance_m ASC, shops.name COLLATE NOCASE ASC, shops.id ASC',
+  az: 'shops.name COLLATE NOCASE ASC, shops.id ASC',
   // Legacy query values remain aliases during migration.
   north: CAMPUS_ORDER,
   east: CAMPUS_ORDER,
-  metro: 'metro_distance_m ASC, metro_walk_min ASC, name COLLATE NOCASE ASC, id ASC',
+  metro:
+    'shops.metro_distance_m ASC, shops.metro_walk_min ASC, shops.name COLLATE NOCASE ASC, shops.id ASC',
   likes:
-    '(SELECT COUNT(*) FROM shop_likes WHERE shop_id = shops.id) DESC, campus_distance_m ASC, name COLLATE NOCASE ASC, id ASC',
+    LIKES_COUNT + ' DESC, shops.campus_distance_m ASC, shops.name COLLATE NOCASE ASC, shops.id ASC',
   reviews:
-    '(SELECT COUNT(*) FROM shop_reviews WHERE shop_id = shops.id) DESC, campus_distance_m ASC, name COLLATE NOCASE ASC, id ASC',
+    REVIEWS_COUNT +
+    ' DESC, shops.campus_distance_m ASC, shops.name COLLATE NOCASE ASC, shops.id ASC',
   rating:
-    '(SELECT AVG(rating) FROM shop_reviews WHERE shop_id = shops.id) DESC, (SELECT COUNT(*) FROM shop_reviews WHERE shop_id = shops.id) DESC, campus_distance_m ASC, name COLLATE NOCASE ASC, id ASC',
-  new: 'created_at DESC, id DESC',
+    RATING_AVERAGE +
+    ' IS NULL ASC, ' +
+    RATING_AVERAGE +
+    ' DESC, ' +
+    REVIEWS_COUNT +
+    ' DESC, shops.campus_distance_m ASC, shops.name COLLATE NOCASE ASC, shops.id ASC',
+  new: 'shops.created_at DESC, shops.id DESC',
 };
 const DEFAULT_SORT = 'campus';
-const LIKES_COUNT = '(SELECT COUNT(*) FROM shop_likes WHERE shop_id = shops.id)';
-const REVIEWS_COUNT = '(SELECT COUNT(*) FROM shop_reviews WHERE shop_id = shops.id)';
-const RATING_AVERAGE = '(SELECT AVG(rating) FROM shop_reviews WHERE shop_id = shops.id)';
 const PRIMARY_SORT = {
-  campus: 'campus_distance_m',
-  walk: 'campus_walk_min',
+  campus: 'shops.campus_distance_m',
+  walk: 'shops.campus_walk_min',
   likes: LIKES_COUNT,
   reviews: REVIEWS_COUNT,
   rating: RATING_AVERAGE,
 };
+const AZ_COLLATOR = new Intl.Collator('zh-Hans-CN-u-co-pinyin', {
+  numeric: true,
+  sensitivity: 'base',
+});
 function sortOrder(sort, order) {
   if (!shopSortHasOrder(sort)) return SORTS[sort];
   const nullsLast = sort === 'rating' ? RATING_AVERAGE + ' IS NULL ASC, ' : '';
   const secondary =
     sort === 'campus'
-      ? 'campus_walk_min ASC, '
+      ? 'shops.campus_walk_min ASC, '
       : sort === 'rating'
-        ? REVIEWS_COUNT + ' DESC, campus_distance_m ASC, '
-        : 'campus_distance_m ASC, ';
+        ? REVIEWS_COUNT + ' DESC, shops.campus_distance_m ASC, '
+        : 'shops.campus_distance_m ASC, ';
   return (
     nullsLast +
     PRIMARY_SORT[sort] +
@@ -56,7 +83,7 @@ function sortOrder(sort, order) {
     order.toUpperCase() +
     ', ' +
     secondary +
-    'name COLLATE NOCASE ASC, id ASC'
+    'shops.name COLLATE NOCASE ASC, shops.id ASC'
   );
 }
 // 覆盖范围文字（司前街、十梓街、凤凰街、新市路围合区域）
@@ -124,6 +151,15 @@ function migrate(db) {
   if (columns.indexOf('dianping_url') === -1)
     db.$client.exec("ALTER TABLE shops ADD COLUMN dianping_url TEXT NOT NULL DEFAULT ''");
   db.$client.exec('CREATE INDEX IF NOT EXISTS idx_shops_campus ON shops(campus_distance_m)');
+  db.$client.exec(
+    'CREATE INDEX IF NOT EXISTS idx_shops_type_campus ON shops(type, campus_distance_m, campus_walk_min)',
+  );
+  db.$client.exec(
+    'CREATE INDEX IF NOT EXISTS idx_shops_walk ON shops(campus_walk_min, campus_distance_m)',
+  );
+  db.$client.exec(
+    'CREATE INDEX IF NOT EXISTS idx_shops_created ON shops(created_at DESC, id DESC)',
+  );
   db.$client.exec(`
     CREATE TABLE IF NOT EXISTS shop_likes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -234,13 +270,30 @@ function wgs84ToGcj02(lat, lng) {
   dLng = (dLng * 180) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
   return { lat: lat + dLat, lng: lng + dLng };
 }
+const configCache = new Map();
 function loadConfig(root) {
   const file = path.join(root, 'data', 'shops-config.json');
-  let raw = {};
+  let stat;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
-  } catch (err) {
-    raw = {};
+    stat = fs.statSync(file);
+  } catch {
+    stat = null;
+  }
+  const cached = configCache.get(file);
+  if (
+    cached &&
+    ((!stat && !cached.present) ||
+      (stat && cached.present && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size))
+  ) {
+    return cached.config;
+  }
+  let raw = {};
+  if (stat) {
+    try {
+      raw = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+    } catch (err) {
+      raw = {};
+    }
   }
   const center = point(raw.center);
   const zoom = num(raw.center && raw.center.zoom);
@@ -269,7 +322,7 @@ function loadConfig(root) {
         })
         .filter(Boolean)
     : [];
-  return {
+  const config = {
     center: center
       ? { lat: center.lat, lng: center.lng, zoom: zoom || DEFAULT_CONFIG.center.zoom }
       : null,
@@ -282,8 +335,15 @@ function loadConfig(root) {
       text: String((raw.area && raw.area.text) || AREA_TEXT).slice(0, 200),
     },
     file: file,
-    present: fs.existsSync(file),
+    present: !!stat,
   };
+  configCache.set(file, {
+    present: !!stat,
+    mtimeMs: stat ? stat.mtimeMs : 0,
+    size: stat ? stat.size : 0,
+    config,
+  });
+  return config;
 }
 /* ---------- 校验 ---------- */
 // 地址至少包含「XX路/XX街 + 门牌号 + 号」（覆盖范围内的十梓街、凤凰街等以「街」结尾）
@@ -465,48 +525,29 @@ function normalizeType(value) {
 function normalizeSort(value) {
   return normalizeShopSorting(value).sort;
 }
-function list(db, options) {
-  const opt = options || {};
+function buildFilterQuery(opt) {
   const type = text(opt.type);
   const q = text(opt.q).slice(0, 80);
-  const { sort, order } = normalizeShopSorting(opt.sort, opt.order);
   const clauses = [];
   const params = [];
+  let needsEngagementFilter = false;
   if (type && type !== '全部') {
-    clauses.push('type = ?');
+    clauses.push('shops.type = ?');
     params.push(type);
   }
   if (q) {
     clauses.push(
-      '(name LIKE ? OR address LIKE ? OR location_note LIKE ? OR type LIKE ? OR metro_station LIKE ? OR metro_exit LIKE ?)',
+      '(shops.name LIKE ? OR shops.address LIKE ? OR shops.location_note LIKE ? OR shops.type LIKE ? OR shops.metro_station LIKE ? OR shops.metro_exit LIKE ?)',
     );
     const like = '%' + q + '%';
     params.push(like, like, like, like, like, like);
   }
   const bounds = [
-    ['campus_distance_m', 'distance_min_m', 'distance_max_m', 50000, false],
-    ['campus_walk_min', 'walk_min', 'walk_max', 240, false],
-    [
-      '(SELECT COUNT(*) FROM shop_likes WHERE shop_id = shops.id)',
-      'likes_min',
-      'likes_max',
-      1000000,
-      false,
-    ],
-    [
-      '(SELECT COUNT(*) FROM shop_reviews WHERE shop_id = shops.id)',
-      'reviews_min',
-      'reviews_max',
-      1000000,
-      false,
-    ],
-    [
-      '(SELECT AVG(rating) FROM shop_reviews WHERE shop_id = shops.id)',
-      'rating_min',
-      'rating_max',
-      5,
-      true,
-    ],
+    ['shops.campus_distance_m', 'distance_min_m', 'distance_max_m', 50000, false, false],
+    ['shops.campus_walk_min', 'walk_min', 'walk_max', 240, false, false],
+    [LIKES_COUNT, 'likes_min', 'likes_max', 1000000, false, true],
+    [REVIEWS_COUNT, 'reviews_min', 'reviews_max', 1000000, false, true],
+    [RATING_AVERAGE, 'rating_min', 'rating_max', 5, true, true],
   ];
   bounds.forEach(function (item) {
     const parse = item[4] ? boundNumber : int;
@@ -515,29 +556,96 @@ function list(db, options) {
     if (minimum !== null && minimum >= 0 && minimum <= item[3]) {
       clauses.push(item[0] + ' >= ?');
       params.push(minimum);
+      if (item[5]) needsEngagementFilter = true;
     }
     if (maximum !== null && maximum >= 0 && maximum <= item[3]) {
       clauses.push(item[0] + ' <= ?');
       params.push(maximum);
+      if (item[5]) needsEngagementFilter = true;
     }
   });
-  const rows = query(
-    db,
-    'SELECT * FROM shops' +
-      (clauses.length ? ' WHERE ' + clauses.join(' AND ') : '') +
-      ' ORDER BY ' +
-      sortOrder(sort, order),
-  ).all(...params);
-  if (sort === 'az') {
-    const collator = new Intl.Collator('zh-Hans-CN-u-co-pinyin', {
-      numeric: true,
-      sensitivity: 'base',
-    });
-    rows.sort((a, b) => collator.compare(a.name, b.name) || a.id - b.id);
+  return {
+    type,
+    q,
+    whereSql: clauses.length ? ' WHERE ' + clauses.join(' AND ') : '',
+    params,
+    needsEngagementFilter,
+  };
+}
+const SHOP_SELECT_WITH_STATS = `SELECT shops.*,
+  ${LIKES_COUNT} AS likes_count,
+  ${REVIEWS_COUNT} AS reviews_count,
+  COALESCE(sr.ratings_count, 0) AS ratings_count,
+  sr.rating_avg AS rating_avg
+  FROM shops ${ENGAGEMENT_JOINS}`;
+function list(db, options) {
+  const opt = options || {};
+  const { sort, order } = normalizeShopSorting(opt.sort, opt.order);
+  const { type, q, whereSql, params, needsEngagementFilter } = buildFilterQuery(opt);
+  const parsedLimit = int(opt.limit);
+  const limit = parsedLimit !== null && parsedLimit >= 1 ? Math.min(parsedLimit, 200) : null;
+  const parsedPage = int(opt.page);
+  const page = parsedPage !== null && parsedPage >= 1 ? parsedPage : 1;
+  const parsedOffset = int(opt.offset);
+  const offset =
+    parsedOffset !== null && parsedOffset >= 0 ? parsedOffset : limit ? (page - 1) * limit : 0;
+
+  let rows;
+  let total;
+  if (limit !== null) {
+    if (sort === 'az') {
+      const idRows = query(
+        db,
+        'SELECT shops.id, shops.name FROM shops' +
+          (needsEngagementFilter ? ENGAGEMENT_JOINS : '') +
+          whereSql,
+      ).all(...params);
+      idRows.sort((a, b) => AZ_COLLATOR.compare(a.name, b.name) || a.id - b.id);
+      total = idRows.length;
+      const pageIds = idRows.slice(offset, offset + limit).map((r) => r.id);
+      if (pageIds.length) {
+        const marks = pageIds.map(() => '?').join(',');
+        const fetched = query(
+          db,
+          SHOP_SELECT_WITH_STATS + ' WHERE shops.id IN (' + marks + ')',
+        ).all(...pageIds);
+        const byId = new Map(fetched.map((row) => [Number(row.id), row]));
+        rows = pageIds.map((id) => byId.get(Number(id))).filter(Boolean);
+      } else {
+        rows = [];
+      }
+    } else {
+      total = Number(
+        query(
+          db,
+          'SELECT COUNT(*) AS n FROM shops' +
+            (needsEngagementFilter ? ENGAGEMENT_JOINS : '') +
+            whereSql,
+        ).get(...params).n,
+      );
+      rows = query(
+        db,
+        SHOP_SELECT_WITH_STATS +
+          whereSql +
+          ' ORDER BY ' +
+          sortOrder(sort, order) +
+          ' LIMIT ? OFFSET ?',
+      ).all(...params, limit, offset);
+    }
+  } else {
+    rows = query(db, SHOP_SELECT_WITH_STATS + whereSql + ' ORDER BY ' + sortOrder(sort, order)).all(
+      ...params,
+    );
+    if (sort === 'az') {
+      rows.sort((a, b) => AZ_COLLATOR.compare(a.name, b.name) || a.id - b.id);
+    }
+    total = rows.length;
   }
   return {
     shops: rows.map(publicShop),
-    total: rows.length,
+    total: total,
+    page: limit !== null ? page : undefined,
+    limit: limit !== null ? limit : undefined,
     sort: sort,
     order: order,
     type: type,
@@ -555,6 +663,18 @@ function list(db, options) {
       rating_max: opt.rating_max,
     },
   };
+}
+function mapPoints(db, options) {
+  const opt = options || {};
+  const { whereSql, params, needsEngagementFilter } = buildFilterQuery(opt);
+  const rows = query(
+    db,
+    'SELECT shops.id, shops.name, shops.type, shops.lat, shops.lng FROM shops' +
+      (needsEngagementFilter ? ENGAGEMENT_JOINS : '') +
+      whereSql +
+      ' ORDER BY shops.campus_distance_m ASC, shops.id ASC',
+  ).all(...params);
+  return { points: rows, total: rows.length };
 }
 function count(db) {
   return Number(query(db, 'SELECT COUNT(*) AS n FROM shops').get().n);
@@ -642,6 +762,7 @@ module.exports = {
   validate,
   insidePolygon,
   list,
+  mapPoints,
   count,
   get,
   create,

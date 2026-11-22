@@ -66,7 +66,8 @@ export function inset(ring: Quad, along: number, across: number): Quad {
   ];
 }
 
-export function createCampusModel() {
+export function createCampusModel(options: { includeSurfaces?: boolean } = {}) {
+  const includeSurfaces = options.includeSurfaces ?? true;
   const features: SurveyFeature[] = [];
   const surfaces: Surface[] = [];
   const footprints = new Map<string, PlanPoint[][]>();
@@ -98,13 +99,16 @@ export function createCampusModel() {
     });
   }
   function face(points: Triangle, color: string, place?: string) {
+    if (!includeSurfaces) return;
     surfaces.push({ points, color, place });
   }
   function quad(a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: string, place?: string) {
+    if (!includeSurfaces) return;
     face([a, b, c], color, place);
     face([a, c, d], color, place);
   }
   function band(lower: Vertex[], upper: Vertex[], color: string, place?: string) {
+    if (!includeSurfaces) return;
     lower.forEach((a, i) => {
       const j = (i + 1) % lower.length;
       quad(a, lower[j], upper[j], upper[i], color, place);
@@ -144,6 +148,7 @@ export function createCampusModel() {
     material: Roof,
     shape: RoofShape,
   ) {
+    if (!includeSurfaces) return;
     const horizontal = Math.hypot(ring[1][0] - ring[0][0], ring[1][1] - ring[0][1]);
     const vertical = Math.hypot(ring[3][0] - ring[0][0], ring[3][1] - ring[0][1]);
     const [a, b, c, d] = horizontal >= vertical ? ring : [ring[1], ring[2], ring[3], ring[0]];
@@ -226,6 +231,7 @@ export function createCampusModel() {
     windowHeight: number,
     color: string,
   ) {
+    if (!includeSurfaces) return;
     // Pull the windows just in front of the wall to avoid coincident mesh faces.
     for (const [left, right, inward] of [
       [a, b, d],
@@ -249,6 +255,7 @@ export function createCampusModel() {
 
   function tree(location: PlanPoint, radius: number, height: number, base = 0, color = '#7e9b63') {
     point(location, { kind: 'tree', radius });
+    if (!includeSurfaces) return;
     const ring = (r: number, z: number) =>
       Array.from({ length: 9 }, (_, i): Vertex => {
         const a = (i * 2 * Math.PI) / 9;
@@ -274,6 +281,7 @@ export function createCampusModel() {
 
   function lawn(place: string, outline: Quad, basis: Basis) {
     polygon(outline, { kind: 'green', place, basis });
+    if (!includeSurfaces) return;
     const rim = outline.map((p): Vertex => [...p, 0.16]);
     const turf = inset(outline, 0.01, 0.014).map((p): Vertex => [...p, 0.12]);
     band(
@@ -288,6 +296,7 @@ export function createCampusModel() {
 
   function basin(place: string, outline: PlanPoint[], basis: Basis) {
     polygon(outline, { kind: 'water', place, basis });
+    if (!includeSurfaces) return;
     const center: PlanPoint = [0, 0];
     for (const [x, y] of outline) {
       center[0] += x / outline.length;
@@ -313,6 +322,7 @@ export function createCampusModel() {
 
   function bridge(place: string, [a, b, c, d]: Quad, rise: number, basis: Basis) {
     polygon([a, b, c, d], { kind: 'bridge-deck', place, basis });
+    if (!includeSurfaces) return;
     for (let i = 0; i < 10; i++) {
       const t = i / 10,
         u = (i + 1) / 10;

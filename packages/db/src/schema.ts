@@ -429,6 +429,12 @@ export const tickets = sqliteTable(
     visibility: text('visibility')
       .notNull()
       .default(sql`'admin'`),
+    category: text('category')
+      .notNull()
+      .default(sql`'other'`),
+    priority: text('priority')
+      .notNull()
+      .default(sql`'normal'`),
     status: text('status')
       .notNull()
       .default(sql`'pending'`),
@@ -442,6 +448,9 @@ export const tickets = sqliteTable(
       .notNull()
       .default(sql`''`),
     replied_at: integer('replied_at'),
+    updated_at: integer('updated_at').notNull().default(0),
+    closed_at: integer('closed_at'),
+    closed_by: integer('closed_by'),
     created_at: integer('created_at')
       .notNull()
       .default(sql`(strftime('%s','now'))`),
@@ -449,6 +458,47 @@ export const tickets = sqliteTable(
   (table) => [
     index('idx_tickets_user').on(table.user_id),
     index('idx_tickets_status').on(table.status),
+  ],
+);
+
+export const ticketMessages = sqliteTable(
+  'ticket_messages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    ticket_id: integer('ticket_id').notNull(),
+    user_id: integer('user_id'),
+    username: text('username')
+      .notNull()
+      .default(sql`''`),
+    kind: text('kind')
+      .notNull()
+      .default(sql`'reply'`),
+    content: text('content')
+      .notNull()
+      .default(sql`''`),
+    meta: text('meta')
+      .notNull()
+      .default(sql`'{}'`),
+    created_at: integer('created_at')
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [index('idx_ticket_messages_ticket').on(table.ticket_id, table.id)],
+);
+
+export const ticketAssignees = sqliteTable(
+  'ticket_assignees',
+  {
+    ticket_id: integer('ticket_id').notNull(),
+    user_id: integer('user_id').notNull(),
+    assigned_by: integer('assigned_by'),
+    assigned_at: integer('assigned_at')
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ticket_id, table.user_id] }),
+    index('idx_ticket_assignees_user').on(table.user_id),
   ],
 );
 
@@ -527,6 +577,9 @@ export const users = sqliteTable(
     password_hash: text('password_hash'),
     sso_subject: text('sso_subject'),
     sso_issuer: text('sso_issuer'),
+    student_number: text('student_number'),
+    class_name: text('class_name'),
+    sso_profile_synced_at: integer('sso_profile_synced_at'),
     session_version: integer('session_version').notNull().default(0),
     username: text('username'),
     nickname: text('nickname'),

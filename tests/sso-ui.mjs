@@ -65,7 +65,7 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     );
     return c.json({
       id_token: jwt.sign(
-        { sub: 'browser-student', name: '真实姓名同学', nonce: flow.nonce },
+        { sub: 'browser-student', name: '真实姓名同学', student_number: '0020260101', class_name: '高一（1）班', nonce: flow.nonce },
         privateKey,
         {
           algorithm: 'RS256',
@@ -162,6 +162,48 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     );
     assert.equal(await page.evaluate(() => localStorage.getItem('token')), 'session');
     assert.ok((await ctx.cookies()).some((c) => c.name === 'sytime_session' && c.httpOnly));
+    const syncedStudent = query(f.db, 'SELECT * FROM users WHERE sso_subject=?').get('browser-student');
+    query(f.db, 'UPDATE users SET sso_profile_synced_at=NULL,student_number=NULL,class_name=NULL WHERE id=?').run(syncedStudent.id);
+    const syncRequest = page.waitForRequest(request => request.url().includes('/api/sso/start?purpose=sync'));
+    await page.goto(site.origin + '/profile.html?tab=home');
+    await syncRequest;
+    await page.waitForURL('**/profile.html?tab=home');
+    await page.locator('#heroNickname').getByText('真实姓名同学').waitFor();
+    assert.equal(query(f.db, 'SELECT student_number FROM users WHERE id=?').get(syncedStudent.id).student_number, '0020260101');
+    const submitted = await f.api('/api/user/signature', { method: 'PUT', headers: { Cookie: (await ctx.cookies()).filter(c => c.name === 'sytime_session').map(c => `${c.name}=${c.value}`).join('; ') }, body: { signature: `身份核对 ${width}` } });
+    assert.equal(submitted.status, 202);
+    const staffContext = await browser.newContext({ viewport: { width, height: 900 } });
+    await staffContext.addCookies([{ name: 'sytime_session', value: operator.token, url: site.origin }]);
+    const staffPage = await staffContext.newPage();
+    await staffPage.goto(site.origin);
+    await staffPage.evaluate(() => localStorage.setItem('token', 'session'));
+    await staffPage.goto(site.origin + '/admin.html#users');
+    const row = staffPage.getByRole('row').filter({ hasText: '0020260101' });
+    await row.waitFor();
+    assert.match(await row.textContent(), /高一\(1\)班/);
+    assert.equal(await row.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
+    await staffPage.goto(site.origin + '/admin.html#reviews');
+    const review = staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` });
+    await review.waitFor();
+    await review.getByRole('link', { name: '真实姓名同学', exact: true }).click();
+    await staffPage.waitForURL(`**/user.html?id=${syncedStudent.id}`);
+    await staffPage.goto(site.origin + '/admin.html#reviews');
+    await staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` }).getByRole('button', { name: '查看详情', exact: true }).click();
+    const dialog = staffPage.getByRole('dialog');
+    await dialog.getByText('新生号：0020260101', { exact: true }).waitFor();
+    assert.ok(await dialog.getByText('班级：高一(1)班', { exact: true }).isVisible());
+    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
+    await dialog.getByRole('button', { name: '审核通过', exact: true }).click();
+    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
+    await dialog.getByRole('button', { name: '确认通过', exact: true }).click();
+    await staffPage.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+    await staffPage.goto(site.origin + '/admin.html?status=approved#reviews');
+    const approved = staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` });
+    await approved.waitFor();
+    assert.equal(await approved.getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/user.html?id=${operator.id}`);
+    await approved.getByRole('button', { name: '查看详情', exact: true }).click();
+    assert.equal(await staffPage.getByRole('dialog').getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/user.html?id=${operator.id}`);
+    await staffContext.close();
     await page.goto(site.origin + '/settings.html');
     await page.getByRole('heading', { name: '社盟账号安全' }).waitFor();
     assert.equal(await page.locator('#passwordForm').count(), 0);

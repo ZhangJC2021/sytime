@@ -523,15 +523,31 @@ struct AdminUserTitlesView: View {
 
 struct AdminAuditView: View {
   @State private var page = 0
+  @State private var category = ""
   var body: some View {
-    APIContent(path: "/api/admin/audit?offset=\(page * 20)") { data in
+    APIContent(path: APIClient.path("/api/admin/audit", query: ["offset": String(page * 20), "category": category])) { data in
       List {
+        Picker("记录分类", selection: $category) {
+          Text("全部").tag("")
+          Text("账号").tag("accounts")
+          Text("审核").tag("reviews")
+          Text("站点内容").tag("content")
+          Text("Wiki").tag("wiki")
+          Text("头衔").tag("titles")
+          Text("工单").tag("tickets")
+        }
+        if data["events"].array.isEmpty { EmptyView(title: "暂无操作记录", icon: "clock") }
         ForEach(data["events"].array) { event in
           VStack(alignment: .leading, spacing: 8) {
-            Text(event["action"].string).font(.headline)
+            Text(event["action_label"].string).font(.headline)
             Text(
-              "操作者：\(event.text("actor_name", "系统")) · 目标：\(event.text("target_name", event["target_id"].string))"
+              "操作者：\(event.text("actor_name", "系统")) \(event["actor_id"].int > 0 ? "#\(event["actor_id"].int)" : "")"
             ).font(.subheadline)
+            Text(event["object_label"].string).font(.subheadline)
+            if event["target_id"].int > 0 {
+              Text("关联账号：\(event["target_name"].string) #\(event["target_id"].int)").font(.caption)
+            }
+            Text(event["result"].string).font(.caption).foregroundStyle(.secondary)
             if !event["detail"].string.isEmpty {
               Text(event["detail"].string).font(.caption).textSelection(.enabled)
             }
@@ -541,5 +557,6 @@ struct AdminAuditView: View {
         Pagination(page: $page, total: data["total"].int)
       }
     }.navigationTitle("操作记录")
+      .onChange(of: category) { _, _ in page = 0 }
   }
 }

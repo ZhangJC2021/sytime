@@ -15,7 +15,7 @@ import { ShopMap, type ShopMeta } from '../components/ShopMap';
 import { Empty, ErrorState, Icon, Loading, PageHead } from '../components/ui';
 import { endpoint } from '../lib/api';
 import { useSession } from '../lib/session';
-import { shopFilters, shopsPath } from '../lib/navigation';
+import { SHOPS_PAGE_SIZE, shopFilters, shopMapPointsPath, shopsPath } from '../lib/navigation';
 import { useUrlSearch } from '../lib/useUrlSearch';
 const ranges = [
   {
@@ -99,12 +99,26 @@ export function ShopsPage() {
       can_create: boolean;
       create_min_role: Role;
       area: { text: string };
-    }>(shopsPath({ ...filters, q: search })),
+    }>(shopsPath({ ...filters, q: search, page: String(page) })),
   );
   const meta = useQuery(endpoint<ShopMeta>('/api/shops/meta'));
-  const rows = [...(query.data?.shops || [])];
-  const pages = Math.max(1, Math.ceil(rows.length / 20));
+  const mapEnabled = !!(meta.data?.map.static_map_configured || meta.data?.map.key_configured);
+  const mapPoints = useQuery({
+    ...endpoint<{ points: Shop[]; total: number }>(
+      shopMapPointsPath({ ...filters, q: search }),
+      false,
+    ),
+    enabled: mapEnabled,
+  });
+  const rows = query.data?.shops || [];
+  const total = query.data?.total ?? rows.length;
+  const pages = Math.max(1, Math.ceil(total / SHOPS_PAGE_SIZE));
   const current = Math.min(page, pages);
+  useEffect(() => {
+    if (query.isSuccess && total > 0 && page > pages) {
+      updateSearch({ ...filters, page: pages > 1 ? String(pages) : undefined }, { replace: true });
+    }
+  }, [query.isSuccess, total, page, pages, filters, updateSearch]);
   function change(key: string, value: string) {
     updateSearch(
       {
@@ -272,18 +286,18 @@ export function ShopsPage() {
               </p>
             </div>
           </div>
-          <ShopMap meta={meta.data} shops={rows} />
+          <ShopMap meta={meta.data} shops={mapPoints.data?.points ?? rows} />
         </section>
         <p className="u-muted u-fs-sm u-mb-4" id="shopSummary" role="status">
           {query.isPending
             ? '正在加载店铺…'
             : query.error
               ? '店铺加载失败，请重试'
-              : `共 ${rows.length} 家店铺 · 第 ${current} / ${pages} 页`}
+              : `共 ${total} 家店铺 · 第 ${current} / ${pages} 页`}
         </p>
         <span className="sr-only" aria-live="polite" id="shopLive">
           {query.isSuccess
-            ? `找到 ${rows.length} 家店铺，${shopSorts[filters.sort as keyof typeof shopSorts]}${shopSortHasOrder(filters.sort) ? (filters.order === 'asc' ? '，从低到高' : '，从高到低') : ''}`
+            ? `找到 ${total} 家店铺，${shopSorts[filters.sort as keyof typeof shopSorts]}${shopSortHasOrder(filters.sort) ? (filters.order === 'asc' ? '，从低到高' : '，从高到低') : ''}`
             : ''}
         </span>
         {query.isPending ? (
@@ -293,9 +307,7 @@ export function ShopsPage() {
         ) : (
           <div className="grid grid--lg" id="shopGrid">
             {rows.length ? (
-              rows
-                .slice((current - 1) * 20, current * 20)
-                .map((shop) => <ShopCard shop={shop} key={shop.id} />)
+              rows.map((shop) => <ShopCard shop={shop} key={shop.id} />)
             ) : (
               <Empty
                 title="没有找到相关店铺"
