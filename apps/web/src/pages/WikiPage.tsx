@@ -1,9 +1,9 @@
 import { atLeast, type User } from '@sytime/shared';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { SiteLink } from '../components/SiteLink';
 import { WikiMarkdown, WikiDiff } from '../components/WikiMarkdown';
-import { ErrorState, Loading, UserLine } from '../components/ui';
+import { ErrorState, Loading, UserLine, useToast } from '../components/ui';
 import { endpoint, formatTime, ApiError } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useUrlSearch } from '../lib/useUrlSearch';
@@ -19,7 +19,7 @@ export type WikiFolder = {
 };
 export type WikiItem = {
   id: number;
-  folder_id: number;
+  folder_id: number | null;
   position: number;
   title: string;
   aliases: string[];
@@ -28,6 +28,7 @@ export type WikiItem = {
   snippet: string;
 };
 export type WikiDirectory = {
+  home_entry_id?: number | null;
   folders: WikiFolder[];
   entries: WikiItem[];
   recent: WikiItem[];
@@ -60,7 +61,12 @@ export function WikiPage() {
   const [search, updateSearch] = useUrlSearch();
   const navigate = useNavigate();
   const { user } = useSession();
+  const toast = useToast();
   const directory = useQuery(endpoint<WikiDirectory>('/api/wiki', false));
+  const isLanding = !search.id && !search.q && !search.folder;
+  const homeEntryId = directory.data?.home_entry_id ?? null;
+  const activeArticleId =
+    search.id || (isLanding && homeEntryId != null ? String(homeEntryId) : undefined);
   const path = `/api/wiki?${new URLSearchParams({ ...(search.q ? { q: search.q } : {}), ...(search.folder ? { folder: search.folder } : {}) })}`;
   const results = useQuery({
     ...endpoint<WikiDirectory>(path, false),
@@ -68,35 +74,114 @@ export function WikiPage() {
   });
   const article = useQuery({
     ...endpoint<{ entry: WikiEntry; previous: WikiItem | null; next: WikiItem | null }>(
-      `/api/wiki/entries/${search.id}`,
+      `/api/wiki/entries/${activeArticleId}`,
       false,
     ),
-    enabled: !!search.id,
+    enabled: !!activeArticleId,
+    placeholderData: keepPreviousData,
   });
   const [panel, setPanel] = useState<'tree' | 'outline' | null>(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const shellRef = useRef<HTMLElement>(null);
+  const treeTriggerRef = useRef<HTMLButtonElement>(null);
+  const outlineTriggerRef = useRef<HTMLButtonElement>(null);
+  const treeCloseRef = useRef<HTMLButtonElement>(null);
+  const outlineCloseRef = useRef<HTMLButtonElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let last = -1;
+    const syncDrawerTop = () => {
+      const header = document.getElementById('siteHeader');
+      if (!header || !shellRef.current) return;
+      const bottom = Math.max(0, Math.round(header.getBoundingClientRect().bottom));
+      if (bottom !== last) {
+        last = bottom;
+        shellRef.current.style.setProperty('--wiki-drawer-top', `${bottom}px`);
+      }
+    };
+    syncDrawerTop();
+    window.addEventListener('scroll', syncDrawerTop, { passive: true });
+    window.addEventListener('resize', syncDrawerTop);
+    const header = document.getElementById('siteHeader');
+    const ro = header ? new ResizeObserver(syncDrawerTop) : null;
+    if (header && ro) ro.observe(header);
+    return () => {
+      window.removeEventListener('scroll', syncDrawerTop);
+      window.removeEventListener('resize', syncDrawerTop);
+      ro?.disconnect();
+    };
+  }, [panel]);
+
+  const closePanel = (restoreFocus = false) => {
+    const previous = panel;
+    setPanel(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        if (previous === 'tree') treeTriggerRef.current?.focus({ preventScroll: true });
+        else if (previous === 'outline') outlineTriggerRef.current?.focus({ preventScroll: true });
+      });
+    }
+  };
+
   useEffect(() => {
     if (!panel) return;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const currentPanel = panel;
+    requestAnimationFrame(() => {
+      if (currentPanel === 'tree') treeCloseRef.current?.focus({ preventScroll: true });
+      else if (currentPanel === 'outline') outlineCloseRef.current?.focus({ preventScroll: true });
+    });
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPanel(null);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPanel(null);
+        requestAnimationFrame(() => {
+          if (currentPanel === 'tree') treeTriggerRef.current?.focus({ preventScroll: true });
+          else if (currentPanel === 'outline')
+            outlineTriggerRef.current?.focus({ preventScroll: true });
+        });
+      }
     };
     window.addEventListener('keydown', dismiss);
     return () => {
-      document.body.style.overflow = overflow;
       window.removeEventListener('keydown', dismiss);
     };
   }, [panel]);
+
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    requestAnimationFrame(() => mobileSearchInputRef.current?.focus());
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileSearchOpen(false);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [mobileSearchOpen]);
+
+  const submitWikiSearch = (rawQuery: string, keepFolder = false) => {
+    const q = rawQuery.trim();
+    setPanel(null);
+    setMobileSearchOpen(false);
+    void navigate({
+      to: '/wiki.html',
+      search: {
+        ...(keepFolder && search.folder ? { folder: search.folder } : {}),
+        ...(q ? { q } : {}),
+      },
+    });
+  };
+
   const [outline, setOutline] = useState<{ id: string; title: string; level: number }[]>([]);
   const [active, setActive] = useState('');
   const content = useRef<HTMLElement>(null);
-  const current = article.data?.entry;
+  const current = activeArticleId ? article.data?.entry : undefined;
   useEffect(() => {
     let elements: HTMLElement[] = [];
     const update = () => {
       const top =
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--landing-top')) ||
         100;
+      const mobileBar = window.matchMedia('(max-width: 767px)').matches ? 52 : 0;
       const margin =
         parseFloat(
           getComputedStyle(content.current?.closest('.wiki-layout') || document.documentElement)
@@ -105,7 +190,9 @@ export function WikiPage() {
       const atEnd = window.scrollY + window.innerHeight >= Math.floor(document.body.scrollHeight);
       const selected = atEnd
         ? elements.at(-1)
-        : elements.filter((el) => el.getBoundingClientRect().top < top + 0.8 * margin).at(-1);
+        : elements
+            .filter((el) => el.getBoundingClientRect().top < top + mobileBar + 0.8 * margin)
+            .at(-1);
       setActive(selected?.id || '');
     };
     const refresh = () => {
@@ -143,42 +230,144 @@ export function WikiPage() {
     };
   }, [current, search.revision, search.history]);
   const outlineLinks = outline.length ? (
-    <WikiOutline headings={outline} active={active} close={() => setPanel(null)} />
+    <WikiOutline
+      headings={outline}
+      active={active}
+      close={() => closePanel(false)}
+      closeRef={outlineCloseRef}
+    />
   ) : null;
   return (
-    <main id="main" className="wiki-shell wiki-material" data-md-color-primary="indigo" dir="ltr">
-      <input
-        id="__drawer"
-        className="md-toggle"
-        data-md-toggle="drawer"
-        type="checkbox"
-        checked={panel === 'tree'}
-        onChange={(e) => setPanel(e.target.checked ? 'tree' : null)}
-      />
+    <main
+      id="main"
+      ref={shellRef}
+      className="wiki-shell wiki-material"
+      data-md-color-primary="indigo"
+      dir="ltr"
+    >
       <button
+        type="button"
         className={`wiki-overlay ${panel ? 'is-open' : ''}`}
         tabIndex={panel ? 0 : -1}
+        aria-hidden={!panel}
         aria-label="关闭目录面板"
-        onClick={() => setPanel(null)}
+        onClick={() => closePanel(true)}
       />
-      <div className="wiki-mobile-tools">
-        <button
-          className="wiki-panel-trigger"
-          aria-expanded={panel === 'tree'}
-          aria-controls="wiki-directory"
-          onClick={() => setPanel(panel === 'tree' ? null : 'tree')}
-        >
-          百科目录
-        </button>
-        <button
-          hidden={!outline.length}
-          className="wiki-panel-trigger"
-          aria-expanded={panel === 'outline'}
-          aria-controls="wiki-outline"
-          onClick={() => setPanel(panel === 'outline' ? null : 'outline')}
-        >
-          本页大纲
-        </button>
+      <div className="wiki-mobile-bar" role="region" aria-label="百科快捷导航">
+        <div className="wiki-mobile-bar__row">
+          <button
+            ref={treeTriggerRef}
+            type="button"
+            className="wiki-mobile-btn"
+            aria-expanded={panel === 'tree'}
+            aria-controls="wiki-directory"
+            onClick={() => {
+              setMobileSearchOpen(false);
+              setPanel(panel === 'tree' ? null : 'tree');
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 6.5C10.3 5 7.7 4.5 4.5 4.5v13c3.2 0 5.8.5 7.5 2 1.7-1.5 4.3-2 7.5-2v-13c-3.2 0-5.8.5-7.5 2zM12 6.5v13" />
+            </svg>
+            <span>百科目录</span>
+          </button>
+          <div className="wiki-mobile-bar__right">
+            <button
+              type="button"
+              className={`wiki-mobile-btn wiki-mobile-btn--icon ${mobileSearchOpen ? 'is-active' : ''}`}
+              aria-expanded={mobileSearchOpen}
+              aria-controls="wiki-mobile-search-bar"
+              aria-label="搜索百科"
+              onClick={() => {
+                setPanel(null);
+                setMobileSearchOpen((v) => !v);
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="M16 16l4.5 4.5" />
+              </svg>
+              <span>搜索</span>
+            </button>
+            <button
+              ref={outlineTriggerRef}
+              type="button"
+              hidden={!outline.length}
+              className="wiki-mobile-btn wiki-mobile-btn--outline"
+              aria-expanded={panel === 'outline'}
+              aria-controls="wiki-outline"
+              onClick={() => {
+                setMobileSearchOpen(false);
+                setPanel(panel === 'outline' ? null : 'outline');
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16" />
+                <path d="M6 10v8h2" />
+                <path d="M6 14h2" />
+                <path d="M11 14h9" />
+                <path d="M11 18h6" />
+              </svg>
+              <span>本页大纲</span>
+            </button>
+          </div>
+        </div>
+        {mobileSearchOpen && (
+          <form
+            id="wiki-mobile-search-bar"
+            className="wiki-mobile-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = String(new FormData(e.currentTarget).get('q') || '');
+              submitWikiSearch(q, false);
+            }}
+          >
+            <input
+              ref={mobileSearchInputRef}
+              key={`mobile-${search.q || ''}`}
+              type="search"
+              name="q"
+              className="wiki-mobile-search__input"
+              aria-label="搜索词条"
+              defaultValue={search.q || ''}
+              maxLength={100}
+              placeholder="标题、别名、正文或拼音…"
+            />
+            <button type="submit" className="wiki-mobile-search__submit">
+              搜索
+            </button>
+          </form>
+        )}
       </div>
       <div className="md-container wiki-frame">
         <div className="md-main__inner md-grid wiki-layout">
@@ -189,24 +378,54 @@ export function WikiPage() {
             <div className="md-sidebar__scrollwrap">
               <div className="md-sidebar__inner">
                 <nav className="md-nav md-nav--primary wiki-tree" aria-label="百科目录">
-                  <label className="md-nav__title" htmlFor="__drawer">
-                    <span className="md-nav__icon md-icon" />
+                  <div className="wiki-drawer-head">
                     <SiteLink
-                      className="md-nav__button md-logo"
+                      className="wiki-drawer-head__brand"
                       href="/wiki.html"
                       aria-label="校园 Wiki 首页"
-                      aria-current={false}
-                      onClick={() => setPanel(null)}
+                      onClick={() => closePanel(false)}
                     >
-                      <img src="/img/brand-lime.svg" width="48" height="48" alt="" />
+                      <img src="/img/brand-lime.svg" width="26" height="26" alt="" />
+                      <span>校园 Wiki</span>
                     </SiteLink>
-                    校园 Wiki
-                  </label>
+                    <button
+                      ref={treeCloseRef}
+                      type="button"
+                      className="wiki-drawer-close"
+                      aria-label="关闭百科目录"
+                      onClick={() => closePanel(true)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <form
+                    className="wiki-sidebar-search"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const q = String(new FormData(e.currentTarget).get('q') || '');
+                      submitWikiSearch(q, false);
+                    }}
+                  >
+                    <input
+                      key={`sidebar-${search.q || ''}`}
+                      type="search"
+                      name="q"
+                      className="wiki-sidebar-search__input"
+                      aria-label="搜索校园百科"
+                      defaultValue={search.q || ''}
+                      maxLength={100}
+                      placeholder="搜索百科（支持拼音）…"
+                    />
+                  </form>
                   {atLeast(user?.role, 'student') && (
                     <ul className="md-nav__list wiki-create">
                       <li className="md-nav__item">
-                        <SiteLink className="md-nav__link" href="/wiki-edit.html">
-                          新建词条
+                        <SiteLink
+                          className="md-nav__link wiki-create__link"
+                          href="/wiki-edit.html"
+                          onClick={() => closePanel(false)}
+                        >
+                          + 新建词条
                         </SiteLink>
                       </li>
                     </ul>
@@ -220,7 +439,7 @@ export function WikiPage() {
                       directory={directory.data!}
                       current={current}
                       selectedFolder={search.folder}
-                      close={() => setPanel(null)}
+                      close={() => closePanel(false)}
                     />
                   )}
                 </nav>
@@ -256,7 +475,11 @@ export function WikiPage() {
               </nav>
             )}
             <article className="md-content__inner md-typeset wiki-content" ref={content}>
-              {search.id ? (
+              {isLanding && directory.isPending ? (
+                <Loading />
+              ) : isLanding && directory.error ? (
+                <ErrorState error={directory.error} retry={directory.refetch} />
+              ) : activeArticleId ? (
                 article.isPending ? (
                   <Loading />
                 ) : article.error ? (
@@ -271,16 +494,6 @@ export function WikiPage() {
                 ) : (
                   current && (
                     <>
-                      {(!!current.manual_locked || current.auto_locked) && (
-                        <div className="callout" role="status">
-                          {current.manual_locked
-                            ? `手动锁定：${current.lock_reason}`
-                            : '待审核锁定：词条修改正在审核，期间暂不能编辑。'}
-                          {current.manual_locked && current.auto_locked && (
-                            <p>同时有一条修改正在等待审核。</p>
-                          )}
-                        </div>
-                      )}
                       <div className="wiki-title">
                         <div className="wiki-actions">
                           <SiteLink
@@ -294,8 +507,8 @@ export function WikiPage() {
                             </svg>
                           </SiteLink>
                           {atLeast(user?.role, 'student') &&
-                            !current.manual_locked &&
-                            !current.auto_locked && (
+                            (!current.auto_locked &&
+                            (!current.manual_locked || user?.role === 'operator') ? (
                               <SiteLink
                                 className="md-content__button md-icon"
                                 href={`/wiki-edit.html?id=${current.id}`}
@@ -306,7 +519,27 @@ export function WikiPage() {
                                   <path d="m20.71 7.04-2.75 2.75-3-3 2.75-2.75a1 1 0 0 1 1.41 0l1.59 1.59a1 1 0 0 1 0 1.41M3 17.25l11.1-11.1 3 3L6 20.25H3z" />
                                 </svg>
                               </SiteLink>
-                            )}
+                            ) : (
+                              <button
+                                type="button"
+                                className="md-content__button md-icon"
+                                aria-label="编辑此页"
+                                title="编辑此页"
+                                onClick={() => {
+                                  const reason =
+                                    current.manual_locked && current.auto_locked
+                                      ? `暂时无法编辑：词条已手动锁定（${current.lock_reason}），且同时有一条修改正在等待审核`
+                                      : current.manual_locked
+                                        ? `暂时无法编辑：词条已手动锁定（${current.lock_reason}）`
+                                        : '暂时无法编辑：该词条的修改正在审核中，审核完成后即可重新编辑';
+                                  toast(reason, 'error');
+                                }}
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="m20.71 7.04-2.75 2.75-3-3 2.75-2.75a1 1 0 0 1 1.41 0l1.59 1.59a1 1 0 0 1 0 1.41M3 17.25l11.1-11.1 3 3L6 20.25H3z" />
+                                </svg>
+                              </button>
+                            ))}
                         </div>
                         <h1>{current.title}</h1>
                       </div>
@@ -368,14 +601,8 @@ export function WikiPage() {
                     className="wiki-search"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      const q = String(new FormData(e.currentTarget).get('q') || '').trim();
-                      void navigate({
-                        to: '/wiki.html',
-                        search: {
-                          ...(search.folder ? { folder: search.folder } : {}),
-                          ...(q ? { q } : {}),
-                        },
-                      });
+                      const q = String(new FormData(e.currentTarget).get('q') || '');
+                      submitWikiSearch(q, true);
                     }}
                   >
                     <label htmlFor="wiki-search">搜索校园百科</label>
@@ -392,14 +619,14 @@ export function WikiPage() {
                       <button className="md-button md-button--primary">搜索</button>
                     </div>
                   </form>
-                  {(search.q || search.folder) &&
-                    (results.isPending ? (
+                  {search.q || search.folder ? (
+                    results.isPending ? (
                       <Loading />
                     ) : results.error ? (
                       <ErrorState error={results.error} retry={results.refetch} />
                     ) : (
                       <section>
-                        <div className="row">
+                        <div className="row wiki-results-head">
                           <h2>{search.q ? `“${search.q}”的搜索结果` : '目录词条'}</h2>
                           {search.q && (
                             <button
@@ -424,7 +651,13 @@ export function WikiPage() {
                           />
                         )}
                       </section>
-                    ))}
+                    )
+                  ) : (
+                    <WikiEmpty
+                      title="欢迎来到校园 Wiki"
+                      description="左侧或顶部目录中可浏览全部词条，也可以直接搜索关键词。"
+                    />
+                  )}
                 </>
               )}
             </article>
@@ -440,10 +673,12 @@ function WikiOutline({
   headings,
   active,
   close,
+  closeRef,
 }: {
   headings: WikiHeading[];
   active: string;
   close: () => void;
+  closeRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
   const roots: WikiOutlineNode[] = [];
   const stack: WikiOutlineNode[] = [];
@@ -477,7 +712,18 @@ function WikiOutline({
   );
   return (
     <nav className="md-nav md-nav--secondary" aria-label="本页大纲">
-      <label className="md-nav__title">本页大纲</label>
+      <div className="wiki-outline-head">
+        <span className="md-nav__title">本页大纲</span>
+        <button
+          ref={closeRef}
+          type="button"
+          className="wiki-drawer-close"
+          aria-label="关闭本页大纲"
+          onClick={close}
+        >
+          ×
+        </button>
+      </div>
       {render(roots)}
     </nav>
   );
@@ -503,7 +749,11 @@ function WikiTree({
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set(selectedIds));
   useEffect(() => {
     if (!selectedPath) return;
-    setExpanded((previous) => new Set([...previous, ...selectedPath.split(':').map(Number)]));
+    setExpanded((previous) => {
+      const ids = selectedPath.split(':').map(Number);
+      if (ids.every((id) => previous.has(id))) return previous;
+      return new Set([...previous, ...ids]);
+    });
   }, [selectedPath, current?.id]);
   const toggleFolder = (id: number) =>
     setExpanded((previous) => {
@@ -581,8 +831,21 @@ function WikiTree({
       </li>
     );
   };
+  const rootEntries = directory.entries.filter((entry) => entry.folder_id == null);
   return (
     <ul className="md-nav__list">
+      {rootEntries.map((entry) => (
+        <li className="md-nav__item" key={`entry-${entry.id}`}>
+          <SiteLink
+            className={`md-nav__link ${current?.id === entry.id ? 'md-nav__link--active' : ''}`}
+            href={wikiHref(entry.id)}
+            aria-current={current?.id === entry.id ? 'page' : undefined}
+            onClick={close}
+          >
+            <span className="md-ellipsis">{entry.title}</span>
+          </SiteLink>
+        </li>
+      ))}
       {directory.folders.filter((folder) => !folder.parent_id).map((folder) => render(folder))}
     </ul>
   );
@@ -612,7 +875,7 @@ function WikiList({ entries }: { entries: WikiItem[] }) {
           <SiteLink href={wikiHref(e.id)}>
             <h3>{e.title}</h3>
           </SiteLink>
-          <small>{e.path.map((f) => f.name).join(' / ')}</small>
+          <small>{e.path.length ? e.path.map((f) => f.name).join(' / ') : '根目录'}</small>
           <p>{e.snippet}</p>
         </article>
       ))}

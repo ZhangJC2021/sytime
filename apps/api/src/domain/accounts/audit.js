@@ -15,6 +15,8 @@ const actions = {
   'wiki.folder.created': ['wiki', '新建 Wiki 文件夹'],
   'wiki.folder.updated': ['wiki', '修改 Wiki 文件夹'],
   'wiki.folder.deleted': ['wiki', '删除 Wiki 文件夹'],
+  'wiki.entry.created': ['wiki', '直接创建 Wiki 词条'],
+  'wiki.entry.published': ['wiki', '直接发布 Wiki 修改'],
   'wiki.entry.updated': ['wiki', '修改 Wiki 词条设置'],
   'wiki.entry.rolled_back': ['wiki', '回滚 Wiki 词条'],
   'wiki.entry.deleted': ['wiki', '删除 Wiki 词条'],

@@ -1,6 +1,10 @@
 body[data-page='map'] {
-  --atlas-paper: #fff;
+  --atlas-paper: #f6f4ec;
   --atlas-edge: #cbd4bf;
+  --atlas-thumb-building: #d8c6a8;
+  --atlas-thumb-stroke: #fdfbf5;
+  --atlas-thumb-nature: #b2c99b;
+  --atlas-thumb-other: #b6ccc3;
   --atlas-panel-solid: #fff;
   --atlas-ui-ink: #242d29;
   --atlas-ui-muted: #5f6b62;
@@ -11,6 +15,12 @@ body[data-page='map'] {
   background: var(--atlas-paper);
 }
 :root[data-theme='dark'] body[data-page='map'] {
+  --atlas-paper: #161c18;
+  --atlas-edge: #3d4d42;
+  --atlas-thumb-building: #6b6352;
+  --atlas-thumb-stroke: #262e29;
+  --atlas-thumb-nature: #3f6647;
+  --atlas-thumb-other: #3f5c57;
   --atlas-panel-solid: #1e2621;
   --atlas-ui-ink: #e6ece7;
   --atlas-ui-muted: #a8b5ab;

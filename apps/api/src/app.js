@@ -14,6 +14,8 @@ const { mountTitleRoutes } = require('./domain/titles/routes');
 const { evaluateAutoTitles } = require('./domain/titles/rules');
 
 const { mountCollectionRoutes } = require('./domain/collections/routes');
+const analyticsStore = require('./domain/analytics/store');
+const mountAnalyticsRoutes = require('./domain/analytics/routes');
 const { localDay, shiftDay } = require('./domain/menu/schedule');
 const { responseOptimizationMiddleware } = require('./http-cache');
 module.exports = function createApp(root) {
@@ -98,6 +100,7 @@ module.exports = function createApp(root) {
   require('./database')(db);
   require('./domain/accounts/migrate')(db);
   require('./domain/wiki/store').migrate(db);
+  analyticsStore.migrate(db);
   const UPLOAD_DIR = path.join(root, 'uploads');
   if (!fs.existsSync(UPLOAD_DIR)) {
     fs.mkdirSync(UPLOAD_DIR);
@@ -134,8 +137,9 @@ module.exports = function createApp(root) {
     }
   }
   // 连续登录按北京时间自然日累计，用于「夜读星」自动头衔；登录成功后顺带发放已达成的自动头衔。
-  function recordLogin(userId) {
-    const today = localDay(Date.now());
+  function recordLogin(userId, at = Math.floor(Date.now() / 1000)) {
+    const ts = Math.floor(Number(at) || Date.now() / 1000);
+    const today = localDay(ts * 1000);
     const row = query(db, 'SELECT last_login_date, login_streak FROM users WHERE id = ?').get(
       userId,
     );
@@ -144,11 +148,10 @@ module.exports = function createApp(root) {
       const previous = row.login_streak || 0;
       const streak =
         last === today ? Math.max(previous, 1) : last === shiftDay(today, -1) ? previous + 1 : 1;
-      query(db, 'UPDATE users SET last_login_date = ?, login_streak = ? WHERE id = ?').run(
-        today,
-        streak,
-        userId,
-      );
+      query(
+        db,
+        'UPDATE users SET last_login_date = ?, login_streak = ?, first_login_at = COALESCE(first_login_at, ?), last_login_at = CASE WHEN last_login_at IS NULL OR last_login_at < ? THEN ? ELSE last_login_at END WHERE id = ?',
+      ).run(today, streak, ts, ts, ts, userId);
     }
     // 逐日登录历史供「闲者爱上网」按周末统计；同一自然日只记一条
     query(db, 'INSERT OR IGNORE INTO user_login_days (user_id, day) VALUES (?, ?)').run(
@@ -196,6 +199,7 @@ module.exports = function createApp(root) {
     });
     return rows;
   }
+  const analytics = mountAnalyticsRoutes(app, { db, checkRole, JWT_SECRET });
   const menuService = new MenuService(db, root);
   dishStore.migrate(db);
   mountDishRoutes(app, db, attachAuthors);
@@ -208,6 +212,7 @@ module.exports = function createApp(root) {
     checkRole,
     requireLogin,
     recordLogin,
+    analytics,
   });
   require('./domain/wiki/routes').mountWikiRoutes(app, db, {
     checkRole,

@@ -639,6 +639,8 @@ export const users = sqliteTable(
     login_streak: integer('login_streak')
       .notNull()
       .default(sql`0`),
+    first_login_at: integer('first_login_at'),
+    last_login_at: integer('last_login_at'),
     show_role: integer('show_role')
       .notNull()
       .default(sql`1`),
@@ -725,9 +727,7 @@ export const wikiEntries = sqliteTable(
   'wiki_entries',
   {
     id: integer('id').primaryKey(),
-    folder_id: integer('folder_id')
-      .notNull()
-      .references(() => wikiFolders.id),
+    folder_id: integer('folder_id').references(() => wikiFolders.id),
     position: integer('position').notNull().default(0),
     current_revision_id: integer('current_revision_id'),
     manual_locked: integer('manual_locked').notNull().default(0),
@@ -776,4 +776,30 @@ export const oidcFlows = sqliteTable(
     expires_at: integer('expires_at').notNull(),
   },
   (table) => [index('oidc_flows_expiry').on(table.expires_at)],
+);
+
+export const analyticsEvents = sqliteTable(
+  'analytics_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    visitor_key: text('visitor_key').notNull(),
+    user_id: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    event_type: text('event_type').notNull().default('pageview'),
+    page: text('page').notNull().default(''),
+    os: text('os').notNull().default('其他'),
+    device_type: text('device_type').notNull().default('other'),
+    browser: text('browser').notNull().default('其他'),
+    client_type: text('client_type').notNull().default('web'),
+    day: text('day').notNull(),
+    hour: integer('hour').notNull(),
+    created_at: integer('created_at')
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index('idx_analytics_day').on(table.day, table.event_type),
+    index('idx_analytics_created').on(table.created_at),
+    index('idx_analytics_visitor_day').on(table.day, table.visitor_key),
+    index('idx_analytics_user_day').on(table.day, table.user_id),
+  ],
 );

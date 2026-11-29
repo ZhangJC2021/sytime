@@ -340,7 +340,7 @@ struct DishDetailView: View {
             if app.requireAccount(student: true) { writing = true }
           } label: {
             Label("写评价", systemImage: "square.and.pencil")
-          }.buttonStyle(.glassProminent)
+          }.sytimeProminentButtonStyle()
         }
         Section("近期供应") {
           if data["supplies"].array.isEmpty {

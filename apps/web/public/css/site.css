@@ -5861,7 +5861,7 @@ html[data-theme='dark'] {
   --toast-warn: #8a5a00;
   --toast-info: #a7d9b3;
   --img-edge: rgba(255, 255, 255, 0.1);
-  --map-bg: #f2efe8; /* 地图画布始终保持浅色，避免要素配色失真 */
+  --map-bg: #141916;
   --viewer-bg: rgba(0, 0, 0, 0.92);
   --viewer-ink: #ffffff;
   --viewer-chip: rgba(255, 255, 255, 0.12);

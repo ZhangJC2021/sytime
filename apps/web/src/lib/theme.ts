@@ -24,6 +24,7 @@ function update(value: Theme) {
   document.documentElement.classList.add('theme-transitioning');
   if (document.startViewTransition) {
     const transition = document.startViewTransition(commit);
+    void transition.ready.catch(() => {});
     transition.finished
       .catch(() => {})
       .finally(() => document.documentElement.classList.remove('theme-transitioning'));
@@ -44,6 +45,11 @@ window.addEventListener('storage', (e) => {
     listeners.forEach((fn) => fn());
   }
 });
+export function getResolvedTheme(): 'light' | 'dark' {
+  const dark =
+    theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  return dark ? 'dark' : 'light';
+}
 export function useTheme() {
   const value = useSyncExternalStore(
     (fn) => {
@@ -56,4 +62,8 @@ export function useTheme() {
   );
   useEffect(apply, []);
   return [value.split(':')[0] as Theme, update] as const;
+}
+export function useResolvedTheme(): 'light' | 'dark' {
+  const [preference] = useTheme();
+  return preference === 'dark' || (preference === 'auto' && media.matches) ? 'dark' : 'light';
 }

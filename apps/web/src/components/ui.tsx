@@ -13,10 +13,14 @@ import {
 import { createPortal } from 'react-dom';
 import { formatTime, safeUrl } from '../lib/api';
 import { useSession } from '../lib/session';
+const ICONS_SPRITE_URL = `/img/icons.svg?v=${typeof __ICONS_VERSION__ === 'string' ? __ICONS_VERSION__ : '2'}`;
+export function iconHref(name: string) {
+  return `${ICONS_SPRITE_URL}#i-${name}`;
+}
 export function Icon({ name, className = '' }: { name: string; className?: string }) {
   return (
     <svg className={`icon ${className}`} aria-hidden="true">
-      <use href={`/img/icons.svg#i-${name}`} />
+      <use href={iconHref(name)} />
     </svg>
   );
 }

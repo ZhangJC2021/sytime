@@ -170,7 +170,8 @@ export function WikiManagement() {
               <option value="">请选择词条</option>
               {directory.data!.entries.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.path.map((f) => f.name).join(' / ')} / {e.title}
+                  {e.path.length ? `${e.path.map((f) => f.name).join(' / ')} / ` : ''}
+                  {e.title}
                 </option>
               ))}
             </select>
@@ -200,7 +201,7 @@ export function WikiManagement() {
                         path: `/api/admin/wiki/entries/${selected}`,
                         method: 'PUT',
                         body: {
-                          folder_id: Number(value.folder_id),
+                          folder_id: value.folder_id ? Number(value.folder_id) : null,
                           position: Number(value.position),
                           manual_locked: value.manual_locked === 'on',
                           lock_reason: value.lock_reason,
@@ -209,7 +210,12 @@ export function WikiManagement() {
                     }}
                   >
                     <Field label="归属文件夹">
-                      <select className="select" name="folder_id" defaultValue={current.folder_id}>
+                      <select
+                        className="select"
+                        name="folder_id"
+                        defaultValue={current.folder_id ?? ''}
+                      >
+                        <option value="">根目录（顶层词条）</option>
                         {folders.map((f) => (
                           <option key={f.id} value={f.id}>
                             {f.parent_id

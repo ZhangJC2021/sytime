@@ -255,6 +255,7 @@ try {
   browser = await chromium.launch();
   for (const [width, height, theme] of [
     [1440, 1000, 'light'],
+    [1440, 1000, 'dark'],
     [390, 844, 'light'],
     [360, 740, 'dark'],
     [844, 390, 'light'],
@@ -310,8 +311,18 @@ try {
       'three view choices',
       (await page.getByRole('group', { name: '地图显示模式' }).getByRole('button').count()) === 3,
     );
+    check(
+      'campus viewport reflects active theme',
+      (await page.locator('.survey-viewport').getAttribute('data-theme')) === theme &&
+        (await page.locator('.survey-scene').evaluate((el, t) => {
+          const bg = getComputedStyle(el).backgroundColor;
+          const m = bg.match(/\d+/g)?.map(Number) ?? [255, 255, 255];
+          const luma = 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2];
+          return t === 'dark' ? luma < 50 : luma > 200;
+        }, theme)),
+    );
     if (width === 1440 || width === 390)
-      await page.screenshot({ path: path.join(output, `overview-${width}.png`) });
+      await page.screenshot({ path: path.join(output, `overview-${width}-${theme}.png`) });
     const zoom = () => page.locator('.survey-viewport').getAttribute('data-zoom');
     const original = Number(await zoom());
     await page.getByRole('button', { name: '放大地图', exact: true }).click();
@@ -320,7 +331,7 @@ try {
       original,
     );
     check('native zoom control', Number(await zoom()) > original);
-    if (width === 1440) {
+    if (width === 1440 && theme === 'light') {
       const result = await page.locator('canvas.maplibregl-canvas').evaluate((canvas) => {
         const { x, y, width, height } = canvas.getBoundingClientRect();
         const viewport = canvas.closest('.survey-viewport');
@@ -477,7 +488,8 @@ try {
       '2D rotation stays flat',
       (await page.locator('.survey-viewport').getAttribute('data-pitch')) === '0.00',
     );
-    if (width === 1440) await page.screenshot({ path: path.join(output, 'desktop-2d.png') });
+    if (width === 1440 && theme === 'light')
+      await page.screenshot({ path: path.join(output, 'desktop-2d.png') });
     await page.getByRole('button', { name: '2.5D', exact: true }).click();
     await page.waitForFunction(
       () => document.querySelector('.survey-viewport').dataset.pitch === '32.00',
@@ -510,6 +522,30 @@ try {
         .textContent()
         .then((s) => s.includes('檐高约')),
     );
+    if (width === 1440 && theme === 'dark') {
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(output, 'experimental-1440-dark.png') });
+      const beforeMode = await page.locator('.survey-viewport').getAttribute('data-mode');
+      await page.evaluate(() => {
+        localStorage.setItem('theme', 'light');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'light' }));
+      });
+      await page.waitForFunction(
+        () => document.querySelector('.survey-viewport')?.dataset.theme === 'light',
+      );
+      check(
+        'live theme switch preserves mode and selected detail',
+        (await page.locator('.survey-viewport').getAttribute('data-mode')) === beforeMode &&
+          (await page.locator('#survey-place-name').textContent()) === '政道楼',
+      );
+      await page.evaluate(() => {
+        localStorage.setItem('theme', 'dark');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'dark' }));
+      });
+      await page.waitForFunction(
+        () => document.querySelector('.survey-viewport')?.dataset.theme === 'dark',
+      );
+    }
     await page.keyboard.press('Escape');
     check('new inspector closes', (await page.locator('.survey-inspector').count()) === 0);
     await page.locator('#placeSearch').fill('');
@@ -559,7 +595,7 @@ try {
     check('empty search state', await page.locator('#placesEmpty').isVisible());
     await page.locator('#resetSearch').click();
     if (width < 700) await page.locator('#placesToggle').click();
-    if (width === 1440) {
+    if (width === 1440 && theme === 'light') {
       const canvas = page.locator('.maplibregl-canvas'),
         r = await canvas.boundingBox();
       await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);

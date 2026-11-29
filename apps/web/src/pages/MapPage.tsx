@@ -1,6 +1,8 @@
 import { SiteLink } from '../components/SiteLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useResolvedTheme } from '../lib/theme';
 import { mountCampus, type CampusViewport, type CampusMode } from '../maps/campus/viewport';
+import type { CampusTheme } from '../maps/campus/style';
 import { campusPlaces, campusSources, type Place } from '../maps/campus/catalog';
 import { footprints, boundaryFor } from '../maps/campus/survey';
 import { detailReadings } from '../maps/campus/detail-readings';
@@ -21,7 +23,9 @@ function Thumbnail({ place }: { place: Place }) {
       <svg viewBox="0 0 64 48" aria-hidden="true">
         <path
           d="M12 32 30 8l20 24-18 9Z"
-          fill={place.category === 'nature' ? '#b2c99b' : '#b6ccc3'}
+          fill={
+            place.category === 'nature' ? 'var(--atlas-thumb-nature)' : 'var(--atlas-thumb-other)'
+          }
         />
       </svg>
     );
@@ -38,8 +42,8 @@ function Thumbnail({ place }: { place: Place }) {
         <polygon
           key={i}
           points={pts.map((p) => p.join(',')).join(' ')}
-          fill="#d8c6a8"
-          stroke="#fdfbf5"
+          fill="var(--atlas-thumb-building)"
+          stroke="var(--atlas-thumb-stroke)"
           strokeWidth="2"
         />
       ))}
@@ -47,12 +51,15 @@ function Thumbnail({ place }: { place: Place }) {
   );
 }
 export function MapPage() {
+  const resolvedTheme = useResolvedTheme();
   const host = useRef<HTMLDivElement>(null),
     engine = useRef<CampusViewport | null>(null),
     origin = useRef<HTMLElement | null>(null),
     detail = useRef<HTMLHeadingElement>(null);
   const [mapMode, setMapMode] = useState<CampusMode>('2.5d');
   const modeRef = useRef<CampusMode>('2.5d');
+  const themeRef = useRef<CampusTheme>(resolvedTheme);
+  themeRef.current = resolvedTheme;
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading'),
     [revision, setRevision] = useState(0);
   const [search, setSearch] = useState(''),
@@ -93,13 +100,14 @@ export function MapPage() {
       delete document.body.dataset.campusReady;
     };
     el.addEventListener('campus-failed', fail);
-    mountCampus(el, (p) => select(p), controller.signal, modeRef.current)
+    mountCampus(el, (p) => select(p), controller.signal, modeRef.current, themeRef.current)
       .then((view) => {
         if (!active) {
           view.destroy();
           return;
         }
         engine.current = view;
+        view.theme(themeRef.current);
         setState('ready');
         document.body.dataset.campusReady = 'true';
       })
@@ -115,6 +123,9 @@ export function MapPage() {
       delete document.body.dataset.campusReady;
     };
   }, [revision]);
+  useEffect(() => {
+    if (state === 'ready') engine.current?.theme(resolvedTheme);
+  }, [resolvedTheme, state]);
   useEffect(() => {
     if (state === 'ready') {
       engine.current?.filter(new Set(rows.map((p) => p.id)));

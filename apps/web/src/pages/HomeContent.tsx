@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 export function HomeContent() {
   return (
     <main id="main" className="landing">
@@ -70,7 +71,7 @@ export function HomeContent() {
               <summary>
                 {'分享校园生活'}
                 <svg className="icon" aria-hidden="true">
-                  <use href="/img/icons.svg#i-chevron-down"></use>
+                  <use href={iconHref('chevron-down')}></use>
                 </svg>
               </summary>
               <div>
@@ -84,7 +85,7 @@ export function HomeContent() {
               <summary>
                 {'留下你的推荐'}
                 <svg className="icon" aria-hidden="true">
-                  <use href="/img/icons.svg#i-chevron-down"></use>
+                  <use href={iconHref('chevron-down')}></use>
                 </svg>
               </summary>
               <div>
@@ -101,7 +102,7 @@ export function HomeContent() {
               <summary>
                 {'反馈问题与建议'}
                 <svg className="icon" aria-hidden="true">
-                  <use href="/img/icons.svg#i-chevron-down"></use>
+                  <use href={iconHref('chevron-down')}></use>
                 </svg>
               </summary>
               <div>

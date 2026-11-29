@@ -128,4 +128,52 @@ final class CampusMapTests: XCTestCase {
     }
     view.stopMotion()
   }
+
+  @MainActor func testDarkModeRendersDarkSceneAndPreservesViewport() throws {
+    let view = AtlasMapView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
+    view.layoutIfNeeded()
+    let renderer = try XCTUnwrap(view.subviews.compactMap { $0 as? SCNView }.first)
+    let places = try XCTUnwrap(CampusCatalog.bundled).places
+    func meanLuminance(_ image: UIImage) throws -> Double {
+      let bitmap = try XCTUnwrap(image.cgImage)
+      var bytes = [UInt8](repeating: 0, count: bitmap.width * bitmap.height * 4)
+      let context = try XCTUnwrap(
+        CGContext(
+          data: &bytes, width: bitmap.width, height: bitmap.height,
+          bitsPerComponent: 8, bytesPerRow: bitmap.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(bitmap, in: CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height))
+      var sum = 0.0
+      var samples = 0
+      for i in stride(from: 0, to: bytes.count, by: 32) {
+        sum += 0.299 * Double(bytes[i]) + 0.587 * Double(bytes[i + 1]) + 0.114 * Double(bytes[i + 2])
+        samples += 1
+      }
+      return sum / Double(max(1, samples))
+    }
+    view.configure(
+      places, selected: nil, mode: .overview, isDark: false, reset: 0, zoom: 0, north: 0, pitch: 0)
+    let lightLuma = try meanLuminance(renderer.snapshot())
+    view.transform(around: CGPoint(x: 170, y: 310), scale: 1.35, turn: 20)
+    let savedCamera = view.camera
+    for mode in CampusMapMode.allCases {
+      view.configure(
+        places, selected: nil, mode: mode, isDark: true, reset: 0, zoom: 0, north: 0, pitch: 0)
+      let image = renderer.snapshot()
+      let attachment = XCTAttachment(image: image)
+      attachment.name = "原生场景渲染-深色-\(mode.rawValue)"
+      attachment.lifetime = .keepAlways
+      add(attachment)
+      let darkLuma = try meanLuminance(image)
+      XCTAssertLessThan(darkLuma, 95, "\(mode.rawValue) dark mode must use a dark palette")
+      XCTAssertLessThan(darkLuma, lightLuma * 0.55)
+      if mode == .overview {
+        XCTAssertEqual(view.camera.x, savedCamera.x, accuracy: 0.01)
+        XCTAssertEqual(view.camera.z, savedCamera.z, accuracy: 0.01)
+        XCTAssertEqual(view.camera.scale, savedCamera.scale, accuracy: 0.01)
+        XCTAssertEqual(view.camera.bearing, savedCamera.bearing, accuracy: 0.01)
+      }
+    }
+    view.stopMotion()
+  }
 }

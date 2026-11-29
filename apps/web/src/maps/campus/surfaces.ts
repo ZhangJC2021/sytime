@@ -1,6 +1,7 @@
 import { MercatorCoordinate, type CustomLayerInterface, type Point } from 'maplibre-gl';
 import { coordinate, scanOrigin, type Vertex } from './model';
 import { getSurfaces } from './survey';
+import type { CampusTheme } from './style';
 
 const vertexSource = `#version 300 es
 layout(location = 0) in vec3 position;
@@ -9,10 +10,20 @@ layout(location = 2) in float place;
 uniform mat4 matrix;
 uniform float selected;
 uniform float hovered;
+uniform float darkMode;
 out vec3 faceColor;
 void main() {
-  float amount = place == selected ? 0.14 : place == hovered ? 0.09 : 0.0;
-  faceColor = mix(color, vec3(0.88, 0.69, 0.43), amount);
+  float luma = dot(color, vec3(0.299, 0.587, 0.114));
+  vec3 desat = mix(vec3(luma), color, 0.85);
+  vec3 darkBase = clamp(desat * vec3(0.45, 0.47, 0.48) + vec3(0.05, 0.06, 0.06), 0.0, 1.0);
+  vec3 base = mix(color, darkBase, darkMode);
+  vec3 accent = mix(vec3(0.88, 0.69, 0.43), vec3(0.84, 0.67, 0.42), darkMode);
+  float amount = place == selected
+    ? mix(0.14, 0.24, darkMode)
+    : place == hovered
+      ? mix(0.09, 0.16, darkMode)
+      : 0.0;
+  faceColor = mix(base, accent, amount);
   gl_Position = matrix * vec4(position, 1.0);
 }`;
 const fragmentSource = `#version 300 es
@@ -157,7 +168,9 @@ export function campusSurfaces() {
   let matrixUniform: WebGLUniformLocation | null;
   let selectedUniform: WebGLUniformLocation | null;
   let hoveredUniform: WebGLUniformLocation | null;
+  let darkModeUniform: WebGLUniformLocation | null;
   let enabled = false,
+    dark = false,
     activePlace: string | undefined,
     hoverPlace: string | undefined,
     active = -1,
@@ -192,6 +205,7 @@ export function campusSurfaces() {
         matrixUniform = gl.getUniformLocation(program, 'matrix');
         selectedUniform = gl.getUniformLocation(program, 'selected');
         hoveredUniform = gl.getUniformLocation(program, 'hovered');
+        darkModeUniform = gl.getUniformLocation(program, 'darkMode');
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -232,6 +246,7 @@ export function campusSurfaces() {
       gl.uniformMatrix4fv(matrixUniform, false, matrix);
       gl.uniform1f(selectedUniform, active);
       gl.uniform1f(hoveredUniform, hover);
+      gl.uniform1f(darkModeUniform, dark ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
       gl.bindVertexArray(null);
     },
@@ -291,6 +306,9 @@ export function campusSurfaces() {
         active = activePlace ? (placeNumbers.get(activePlace) ?? -1) : -1;
         hover = hoverPlace ? (placeNumbers.get(hoverPlace) ?? -1) : -1;
       }
+    },
+    theme(value: CampusTheme) {
+      dark = value === 'dark';
     },
     select(id?: string) {
       activePlace = id;

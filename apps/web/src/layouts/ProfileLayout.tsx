@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 import type { ReactNode, ComponentProps } from 'react';
 export function ProfileLayout({
   slots = {},
@@ -43,7 +44,7 @@ export function ProfileLayout({
             {...bind['chooseAvatar']}
           >
             <svg className="icon icon--sm" aria-hidden="true">
-              <use href="/img/icons.svg#i-pencil"></use>
+              <use href={iconHref('pencil')}></use>
             </svg>
           </button>
           <input
@@ -94,25 +95,25 @@ export function ProfileLayout({
       <nav className="profile-tabs" aria-label="个人中心分区" id="profileNav">
         <SiteLink className="side-nav__item" href="#home" data-panel="home">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-home"></use>
+            <use href={iconHref('home')}></use>
           </svg>
           {'主页'}
         </SiteLink>
         <SiteLink className="side-nav__item" href="#favorites" data-panel="favorites">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-star"></use>
+            <use href={iconHref('star')}></use>
           </svg>
           {'收藏'}
         </SiteLink>
         <SiteLink className="side-nav__item" href="#titles" data-panel="titles" id="titlesNav">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-award"></use>
+            <use href={iconHref('award')}></use>
           </svg>
           {'头衔'}
         </SiteLink>
         <SiteLink className="side-nav__item" href="settings.html">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-settings"></use>
+            <use href={iconHref('settings')}></use>
           </svg>
           {'设置'}
         </SiteLink>

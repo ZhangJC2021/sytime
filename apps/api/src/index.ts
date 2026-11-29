@@ -31,6 +31,9 @@ app.on(
       if (reqPath.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
       if (reqPath.endsWith('.html')) return 'no-cache';
       if (hasVersion) return 'public, max-age=31536000, immutable';
+      if (reqPath === '/img/icons.svg') return 'no-cache';
+      if (reqPath.startsWith('/downloads/'))
+        return 'public, max-age=86400, stale-while-revalidate=86400';
       if (reqPath.startsWith('/fonts/') || reqPath.startsWith('/vendor/'))
         return 'public, max-age=2592000, stale-while-revalidate=86400';
       return 'public, max-age=604800, stale-while-revalidate=86400';
@@ -42,6 +45,7 @@ const pages = new Set([
   ...[
     'index',
     'about',
+    'download',
     'terms',
     'privacy',
     'map',

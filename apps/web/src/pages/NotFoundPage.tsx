@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 export function NotFoundPage() {
   return (
     <main id="main" className="auth container container--narrow">
@@ -6,7 +7,7 @@ export function NotFoundPage() {
         <div className="empty">
           <div className="empty__icon">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-compass"></use>
+              <use href={iconHref('compass')}></use>
             </svg>
           </div>
           <h1 className="empty__title">{'页面不存在或已被删除'}</h1>

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import database from './helpers/database.cjs';
 import { browserFixture, PASSWORD } from './helpers/browser-v2.mjs';
 const f = await browserFixture('accounts-ui-v2-');
 const output = path.join(f.site.root, 'output/playwright/accounts-v2');
@@ -8,7 +9,18 @@ fs.mkdirSync(output, { recursive: true });
 try {
   const operator = await f.account('ui_operator', 'operator'),
     admin = await f.account('ui_admin', 'admin'),
-    user = await f.account('ui_user');
+    user = await f.account('ui_user'),
+    studentA = await f.account('ui_student_a', 'student'),
+    studentB = await f.account('ui_student_b', 'student');
+  {
+    const db = new database.DatabaseSync(path.join(f.site.directory, 'data.db'));
+    try {
+      db.prepare('UPDATE users SET class_name=? WHERE id=?').run('高一(1)班', studentA.user.id);
+      db.prepare('UPDATE users SET class_name=? WHERE id=?').run('高二(3)班', studentB.user.id);
+    } finally {
+      db.close();
+    }
+  }
   const auditTitle = await f.site.api('/api/admin/titles', {
     method: 'POST', token: operator.token, body: { name: '审计展示头衔', hue: 'teal' },
   });
@@ -61,10 +73,66 @@ try {
       path: path.join(output, `admin-${width}-${theme}.png`),
       fullPage: true,
     });
-    for (const panel of ['审核中心', '用户管理', '工单处理', '站点内容', '头衔管理', '操作记录']) {
+    for (const panel of [
+      '审核中心',
+      '用户管理',
+      '工单处理',
+      '站点内容',
+      '头衔管理',
+      '统计分析',
+      '操作记录',
+    ]) {
       await page.getByRole('button', { name: panel, exact: true }).click();
       await page.waitForFunction(() => !document.querySelector('.loading'));
       await page.waitForTimeout(100);
+      if (panel === '用户管理') {
+        await page.getByRole('columnheader', { name: '首次登录', exact: true }).waitFor();
+        await page.getByRole('columnheader', { name: '最后登录', exact: true }).waitFor();
+        f.check(
+          (await page.locator('.admin-table tbody .admin-time').count()) >= 2,
+          'users table displays formatted first and last login timestamps',
+        );
+      }
+      if (panel === '统计分析') {
+        await page.getByRole('heading', { name: '运营统计分析', exact: true }).waitFor();
+        const iconHref = await page
+          .getByRole('button', { name: '统计分析', exact: true })
+          .locator('svg use')
+          .getAttribute('href');
+        f.check(
+          Boolean(iconHref && /^\/img\/icons\.svg\?v=[a-f0-9]+#i-bar-chart$/.test(iconHref)),
+          'analytics nav icon uses versioned sprite href',
+        );
+        if (iconHref) {
+          const spriteRes = await page.request.get(f.site.base + iconHref.split('#')[0]);
+          const spriteText = await spriteRes.text();
+          f.check(
+            spriteRes.status() === 200 && spriteText.includes('id="i-bar-chart"'),
+            'versioned icons sprite serves i-bar-chart symbol',
+          );
+        }
+        await page.getByText('今日活跃 (DAU)', { exact: true }).waitFor();
+        await page.getByText('近 30 日活跃 (MAU)', { exact: true }).waitFor();
+        await page.getByRole('heading', { name: '访问时段分布（0–23 时）', exact: true }).waitFor();
+        await page.getByRole('heading', { name: '系统与终端分布', exact: true }).waitFor();
+        await page.getByRole('heading', { name: '年级与班级分布', exact: true }).waitFor();
+        await page.getByText('高一(1)班', { exact: true }).first().waitFor();
+        await page.getByRole('combobox', { name: '按年级筛选班级', exact: true }).selectOption('高二');
+        await page.getByText('高二(3)班', { exact: true }).first().waitFor();
+        await page.getByRole('combobox', { name: '按年级筛选班级', exact: true }).selectOption('');
+        await page.getByText(/查看全部班级明细表/).click();
+        await page.getByRole('columnheader', { name: '所属年级', exact: true }).waitFor();
+        await page.getByRole('tab', { name: '按周期活跃', exact: true }).click();
+        await page.getByRole('tab', { name: '按注册人数', exact: true }).click();
+        await page.getByRole('tab', { name: '近 7 天', exact: true }).click();
+        await page.getByRole('heading', { name: '活跃趋势（近 7 天）', exact: true }).waitFor();
+        await page.getByRole('tab', { name: '近 30 天', exact: true }).click();
+        await page.getByRole('heading', { name: '活跃趋势（近 30 天）', exact: true }).waitFor();
+        await page.screenshot({
+          path: path.join(output, `analytics-${width}-${theme}.png`),
+          fullPage: true,
+        });
+      }
       if (panel === '操作记录') {
         await page.getByRole('cell', { name: /修改头衔$/ }).first().waitFor();
         f.check((await page.getByRole('cell', { name: 'session.created', exact: true }).count()) === 0, 'daily login is excluded from audit');
@@ -182,6 +250,15 @@ try {
   await staff.page.goto(f.site.base + '/admin.html#audit');
   await staff.page.getByRole('heading', { name: '工作概览', exact: true }).waitFor();
   f.check((await staff.page.getByRole('button', { name: '操作记录', exact: true }).count()) === 0, 'admin has no audit navigation');
+  f.check((await staff.page.getByRole('button', { name: '统计分析', exact: true }).count()) === 1, 'admin has analytics navigation');
+  await staff.page.goto(f.site.base + '/admin.html#analytics');
+  await staff.page.getByRole('heading', { name: '运营统计分析', exact: true }).waitFor();
+  f.check(
+    await staff.page.getByRole('heading', { name: '运营统计分析', exact: true }).isVisible(),
+    'admin can access analytics panel via direct hash',
+  );
+  await staff.page.goto(f.site.base + '/admin.html');
+  await staff.page.getByRole('heading', { name: '工作概览', exact: true }).waitFor();
   await staff.page.getByRole('button', { name: /今日已处理/ }).click();
   await staff.page.getByRole('heading', { name: '审核中心', exact: true }).waitFor();
   await staff.page.goto(f.site.base + '/admin.html#users');

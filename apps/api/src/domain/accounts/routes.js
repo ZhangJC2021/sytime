@@ -22,7 +22,8 @@ const {
 const dishes = require('../dishes/store');
 const dummyHash = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 12);
 module.exports = function mountAccounts(app, services) {
-  const { db, root, JWT_SECRET, JWT_EXPIRES_IN, checkRole, requireLogin, recordLogin } = services;
+  const { db, root, JWT_SECRET, JWT_EXPIRES_IN, checkRole, requireLogin, recordLogin, analytics } =
+    services;
   const staff = checkRole('admin');
   const moderation = createModeration(db, root);
   const body = (c) => c.get('body') || {};
@@ -53,8 +54,9 @@ module.exports = function mountAccounts(app, services) {
       expiresIn: JWT_EXPIRES_IN,
     });
     const expires = jwt.decode(token).exp;
+    const loginAt = now();
     db.$client.transaction(() => {
-      query(db, 'DELETE FROM account_sessions WHERE expires_at<=?').run(now());
+      query(db, 'DELETE FROM account_sessions WHERE expires_at<=?').run(loginAt);
       query(db, 'INSERT INTO account_sessions(id,user_id,version,expires_at) VALUES(?,?,?,?)').run(
         sid,
         user.id,
@@ -62,8 +64,9 @@ module.exports = function mountAccounts(app, services) {
         expires,
       );
       audit(db, user.id, user.id, 'session.created');
-      recordLogin(user.id);
+      recordLogin(user.id, loginAt);
     })();
+    analytics?.recordLogin(c, user.id);
     setCookie(c, 'sytime_session', token, {
       httpOnly: true,
       secure: secure(c),
@@ -804,7 +807,7 @@ module.exports = function mountAccounts(app, services) {
       return c.json({
         users: query(
           db,
-          "SELECT CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source,u.id,u.display_id,u.username,u.nickname,u.student_number,u.class_name,u.role,u.status,u.allow_appeal,u.ban_reason FROM users u WHERE (u.role<>'operator' OR ?='operator') AND (u.username LIKE ? OR u.display_id LIKE ? OR u.nickname LIKE ?) ORDER BY u.id DESC LIMIT ? OFFSET ?",
+          "SELECT CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source,u.id,u.display_id,u.username,u.nickname,u.student_number,u.class_name,u.role,u.status,u.allow_appeal,u.ban_reason,u.created_at,u.first_login_at,u.last_login_at FROM users u WHERE (u.role<>'operator' OR ?='operator') AND (u.username LIKE ? OR u.display_id LIKE ? OR u.nickname LIKE ?) ORDER BY u.id DESC LIMIT ? OFFSET ?",
         ).all(current(c).role, search, search, search, limit, offset),
         total: query(
           db,
@@ -819,7 +822,7 @@ module.exports = function mountAccounts(app, services) {
     action((c) => {
       const user = query(
         db,
-        "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source,id,display_id,username,nickname,student_number,class_name,role,status FROM users WHERE id=?",
+        "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source,id,display_id,username,nickname,student_number,class_name,role,status,created_at,first_login_at,last_login_at FROM users WHERE id=?",
       ).get(Number(c.req.param('id')));
       if (!user || (user.role === 'operator' && current(c).role !== 'operator'))
         throw error(404, '用户不存在');

@@ -12,6 +12,7 @@ const COMPRESSIBLE_CONTENT_TYPE =
   /^(?:text\/|application\/(?:json|javascript|xml|xhtml\+xml|manifest\+json)|image\/svg\+xml|font\/ttf|font\/otf)/i;
 
 const MIME_TYPES: Record<string, string> = {
+  '.apk': 'application/vnd.android.package-archive',
   '.avif': 'image/avif',
   '.css': 'text/css; charset=utf-8',
   '.gif': 'image/gif',
@@ -275,6 +276,9 @@ export function createStaticHandler(options: StaticOptions): MiddlewareHandler {
     }
 
     c.header('Content-Type', contentType);
+    if (ext === '.apk') {
+      c.header('Content-Disposition', `attachment; filename="${path.basename(target)}"`);
+    }
     let fileToRead = target;
     let fileSize = stat.size;
     if (isCompressible && stat.size >= 1024) {

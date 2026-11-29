@@ -1,11 +1,181 @@
-import type { LayerSpecification, StyleSpecification, ExpressionSpecification } from 'maplibre-gl';
+import type {
+  LayerSpecification,
+  LightSpecification,
+  Map as MapLibreMap,
+  StyleSpecification,
+  ExpressionSpecification,
+} from 'maplibre-gl';
 import { campusData } from './survey';
 import { overviewData, overviewHeight, overviewRoadSurface } from './overview';
+
+export type CampusTheme = 'light' | 'dark';
+
 const kind = (...values: string[]): ExpressionSpecification => [
   'in',
   ['get', 'kind'],
   ['literal', values],
 ];
+
+const overviewBuildingDarkColor: ExpressionSpecification = [
+  'match',
+  ['get', 'color'],
+  '#ede3cc',
+  '#4a483f',
+  '#dfb58e',
+  '#664c38',
+  '#e8c990',
+  '#695637',
+  '#c5cddb',
+  '#434e61',
+  '#e4b89e',
+  '#684b3e',
+  '#d6d8cf',
+  '#474d49',
+  '#4a483f',
+];
+
+const experimentalVolumeDarkColor: ExpressionSpecification = [
+  'case',
+  ['boolean', ['feature-state', 'selected'], false],
+  '#8f6d45',
+  ['boolean', ['feature-state', 'hover'], false],
+  '#785c3d',
+  [
+    'match',
+    ['get', 'color'],
+    '#eee8da',
+    '#524f46',
+    '#cfbea5',
+    '#594c3d',
+    '#e9deca',
+    '#595143',
+    '#c58566',
+    '#6b4333',
+    '#9f6e54',
+    '#5a3b2c',
+    '#524f46',
+  ],
+];
+
+const experimentalVolumeLightColor: ExpressionSpecification = [
+  'case',
+  ['boolean', ['feature-state', 'selected'], false],
+  '#dab890',
+  ['boolean', ['feature-state', 'hover'], false],
+  '#e6cfae',
+  ['get', 'color'],
+];
+
+function lightForTheme(theme: CampusTheme): LightSpecification {
+  return theme === 'dark'
+    ? { anchor: 'viewport', color: '#cfd9e3', intensity: 0.36, position: [1.5, 200, 35] }
+    : { anchor: 'viewport', color: '#fff9e9', intensity: 0.28, position: [1.5, 200, 35] };
+}
+
+type PaintProp = Parameters<MapLibreMap['setPaintProperty']>[1];
+type PaintValue = Parameters<MapLibreMap['setPaintProperty']>[2];
+
+function paintForTheme(theme: CampusTheme): Record<string, Record<string, PaintValue>> {
+  if (theme === 'light') {
+    return {
+      paper: { 'background-color': '#f0eee5' },
+      'context-blocks': { 'fill-color': '#e3dfd6' },
+      'campus-ground': { 'fill-color': '#e4e9d4' },
+      'street-surface': { 'fill-color': '#e5ddc8' },
+      'street-lines': { 'line-color': '#e5ddc8' },
+      'street-divider': { 'line-color': '#fffaf0' },
+      paving: { 'fill-color': '#e2daca', 'fill-outline-color': '#d5cdbb' },
+      planting: { 'fill-color': ['match', ['get', 'kind'], 'garden', '#cbdcb8', '#c1d7ac'] },
+      'water-basins': { 'fill-color': '#a3d2d8', 'fill-outline-color': '#84bdc6' },
+      'court-surfaces': { 'fill-color': '#82b3ac', 'fill-outline-color': '#f8fbef' },
+      'running-surface': { 'fill-color': '#cb927e' },
+      'stadium-grass': {
+        'fill-color': ['match', ['get', 'kind'], 'infield', '#8cae8d', '#a0bb81'],
+      },
+      'turf-stripes': { 'fill-color': '#a9c696', 'fill-opacity': 0.5 },
+      'paths-edge': { 'line-color': '#d0d3bf' },
+      'paths-paving': { 'line-color': '#fffdf4' },
+      'court-inlay': { 'line-color': '#b2ada0' },
+      'sport-markings': { 'line-color': '#fffbed', 'line-opacity': 0.85 },
+      'tree-shadows': { 'circle-color': '#82976b', 'circle-opacity': 0.18 },
+      'wall-shadows': { 'fill-color': '#777e67', 'fill-opacity': 0.15 },
+      volumes: { 'fill-extrusion-color': experimentalVolumeLightColor },
+      'overview-context-blocks': { 'fill-color': '#e3dfd6' },
+      'overview-campus-ground': { 'fill-color': '#e4e9d4' },
+      'overview-planting': { 'fill-color': '#c1d7ac', 'fill-opacity': 0.9 },
+      'overview-water-basins': { 'fill-color': '#a3d2d8', 'fill-outline-color': '#84bdc6' },
+      'overview-court-surfaces': { 'fill-color': '#d8a185', 'fill-outline-color': '#ffffff' },
+      'overview-running-surface': { 'fill-color': '#bb675b' },
+      'overview-stadium-grass': { 'fill-color': '#84b078' },
+      'overview-turf-stripes': { 'fill-color': '#91b980' },
+      'overview-sport-markings': { 'line-color': '#fffbed', 'line-opacity': 0.85 },
+      'overview-streets': { 'fill-color': '#d5d6c7' },
+      'overview-paths': { 'fill-color': '#fffdf4', 'fill-outline-color': '#d5d6c7' },
+      'overview-shadows': { 'fill-color': '#707b60', 'fill-opacity': 0.13 },
+      'overview-roofs': { 'fill-color': ['get', 'color'], 'fill-outline-color': '#bfb69f' },
+      'overview-blocks': { 'fill-extrusion-color': ['get', 'color'] },
+    };
+  }
+  return {
+    paper: { 'background-color': '#141916' },
+    'context-blocks': { 'fill-color': '#1c231f' },
+    'campus-ground': { 'fill-color': '#1a241e' },
+    'street-surface': { 'fill-color': '#252c28' },
+    'street-lines': { 'line-color': '#252c28' },
+    'street-divider': { 'line-color': '#47524b' },
+    paving: { 'fill-color': '#232925', 'fill-outline-color': '#2f3732' },
+    planting: { 'fill-color': ['match', ['get', 'kind'], 'garden', '#29402e', '#243829'] },
+    'water-basins': { 'fill-color': '#1d3c47', 'fill-outline-color': '#295361' },
+    'court-surfaces': { 'fill-color': '#234542', 'fill-outline-color': '#5a7a75' },
+    'running-surface': { 'fill-color': '#5c3932' },
+    'stadium-grass': { 'fill-color': ['match', ['get', 'kind'], 'infield', '#253f2a', '#2c472c'] },
+    'turf-stripes': { 'fill-color': '#325236', 'fill-opacity': 0.55 },
+    'paths-edge': { 'line-color': '#202723' },
+    'paths-paving': { 'line-color': '#343e38' },
+    'court-inlay': { 'line-color': '#474e48' },
+    'sport-markings': { 'line-color': '#8fa195', 'line-opacity': 0.72 },
+    'tree-shadows': { 'circle-color': '#090d0b', 'circle-opacity': 0.35 },
+    'wall-shadows': { 'fill-color': '#080b09', 'fill-opacity': 0.38 },
+    volumes: { 'fill-extrusion-color': experimentalVolumeDarkColor },
+    'overview-context-blocks': { 'fill-color': '#1c231f' },
+    'overview-campus-ground': { 'fill-color': '#1a241e' },
+    'overview-planting': { 'fill-color': '#243829', 'fill-opacity': 0.92 },
+    'overview-water-basins': { 'fill-color': '#1d3c47', 'fill-outline-color': '#295361' },
+    'overview-court-surfaces': { 'fill-color': '#5b4136', 'fill-outline-color': '#8d7468' },
+    'overview-running-surface': { 'fill-color': '#633630' },
+    'overview-stadium-grass': { 'fill-color': '#26422a' },
+    'overview-turf-stripes': { 'fill-color': '#2e4e32' },
+    'overview-sport-markings': { 'line-color': '#8fa195', 'line-opacity': 0.72 },
+    'overview-streets': { 'fill-color': '#252c28' },
+    'overview-paths': { 'fill-color': '#343e38', 'fill-outline-color': '#262e29' },
+    'overview-shadows': { 'fill-color': '#080b09', 'fill-opacity': 0.34 },
+    'overview-roofs': { 'fill-color': overviewBuildingDarkColor, 'fill-outline-color': '#686b60' },
+    'overview-blocks': { 'fill-extrusion-color': overviewBuildingDarkColor },
+  };
+}
+
+function withThemePaint(
+  layer: LayerSpecification,
+  paints: Record<string, Record<string, PaintValue>>,
+): LayerSpecification {
+  const override = paints[layer.id];
+  if (!override) return layer;
+  return {
+    ...layer,
+    paint: { ...('paint' in layer ? layer.paint : {}), ...override },
+  } as LayerSpecification;
+}
+
+export function applyStyleTheme(map: MapLibreMap, theme: CampusTheme) {
+  map.setLight(lightForTheme(theme));
+  const paints = paintForTheme(theme);
+  for (const [layerId, props] of Object.entries(paints)) {
+    if (!map.getLayer(layerId)) continue;
+    for (const [prop, value] of Object.entries(props)) {
+      map.setPaintProperty(layerId, prop as PaintProp, value);
+    }
+  }
+}
 const layers: LayerSpecification[] = [
   { id: 'paper', type: 'background', paint: { 'background-color': '#f0eee5' } },
   {
@@ -341,12 +511,17 @@ const labelSurveyData = {
   ),
 };
 
-export function makeStyle(options?: { experimentalData?: boolean }): StyleSpecification {
+export function makeStyle(options?: {
+  experimentalData?: boolean;
+  theme?: CampusTheme;
+}): StyleSpecification {
   const experimentalData = options?.experimentalData ?? true;
+  const theme = options?.theme ?? 'light';
+  const paints = paintForTheme(theme);
   const selectionIndex = layers.findIndex(({ id }) => id === 'selected-ground');
   return {
     version: 8,
-    light: { anchor: 'viewport', color: '#fff9e9', intensity: 0.28, position: [1.5, 200, 35] },
+    light: lightForTheme(theme),
     sources: {
       survey: {
         type: 'geojson',
@@ -358,24 +533,30 @@ export function makeStyle(options?: { experimentalData?: boolean }): StyleSpecif
       selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [
-      ...layers
-        .slice(0, selectionIndex)
-        .map((layer): LayerSpecification =>
+      ...layers.slice(0, selectionIndex).map((layer): LayerSpecification =>
+        withThemePaint(
           layer.id === 'paper'
             ? layer
-            : ({ ...layer, layout: { ...layer.layout, visibility: 'none' } } as LayerSpecification),
+            : ({
+                ...layer,
+                layout: { ...layer.layout, visibility: 'none' },
+              } as LayerSpecification),
+          paints,
         ),
-      ...overviewLayers.map(
-        (layer): LayerSpecification =>
-          ({
+      ),
+      ...overviewLayers.map((layer): LayerSpecification =>
+        withThemePaint(
+          {
             ...layer,
             layout: {
               ...layer.layout,
               visibility: layer.id === 'overview-roofs' ? 'none' : 'visible',
             },
-          }) as LayerSpecification,
+          } as LayerSpecification,
+          paints,
+        ),
       ),
-      ...layers.slice(selectionIndex),
+      ...layers.slice(selectionIndex).map((layer) => withThemePaint(layer, paints)),
     ],
   };
 }

@@ -109,7 +109,9 @@ export function Shell({ children }: { children: ReactNode }) {
             ? 'map'
             : pathname === '/about.html'
               ? 'about'
-              : 'home';
+              : pathname === '/download.html'
+                ? 'download'
+                : 'home';
   const banner = useQuery(
     endpoint<{ banner: string; version: string | number }>('/api/settings/banner', false),
   );
@@ -236,10 +238,31 @@ export function Shell({ children }: { children: ReactNode }) {
     setDrawer(false);
     location.href = '/index.html';
   }
+  const lastTrackedPathRef = useRef('');
   useEffect(() => {
     setMenu(false);
     setDrawer(false);
   }, [pathname]);
+  useEffect(() => {
+    if (!pathname || pathname.startsWith('/admin') || pathname === '/404.html') return;
+    if (lastTrackedPathRef.current === pathname) return;
+    lastTrackedPathRef.current = pathname;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token && token !== 'session') headers.Authorization = `Bearer ${token}`;
+    const isIpadDesktopMode =
+      navigator.platform === 'MacIntel' &&
+      typeof navigator.maxTouchPoints === 'number' &&
+      navigator.maxTouchPoints > 1;
+    void fetch('/api/analytics/visit', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        page: pathname,
+        ...(isIpadDesktopMode ? { platform: 'ipad' } : {}),
+      }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }, [pathname, token]);
   return (
     <>
       <NetworkStatus />
@@ -428,8 +451,15 @@ export function Shell({ children }: { children: ReactNode }) {
               style={{ '--nav-order': nav.length } as CSSProperties}
             >
               {(user
-                ? [...account, { href: 'inbox.html', icon: 'bell', label: '消息箱' }]
-                : [{ href: 'login.html', icon: 'login', label: '登录' }]
+                ? [
+                    ...account,
+                    { href: 'inbox.html', icon: 'bell', label: '消息箱' },
+                    { href: 'download.html', icon: 'download', label: '下载 App' },
+                  ]
+                : [
+                    { href: 'login.html', icon: 'login', label: '登录' },
+                    { href: 'download.html', icon: 'download', label: '下载 App' },
+                  ]
               ).map((n) => (
                 <SiteLink
                   key={n.href}
@@ -459,13 +489,13 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="site-footer__identity">
                 <Brand />
                 <p>
-                  本站系学生自主运营的校园资讯聚合平台，与江苏省苏州中学官方无隶属关系。“苏州中学”名称、校徽及相关标识的知识产权均归原权利主体所有。所载信息仅供参考，不代表校方立场，权威资讯及具体事宜请以学校官方发布渠道为准。如有疑问或勘误，请致信{' '}
+                  本站系学生自主运营的校园资讯聚合平台，在校团委及社盟的指导监督下开展内容运营。“苏州中学”名称、校徽及相关标识的知识产权均归原权利主体所有。所载信息仅供参考，不代表校方立场，权威资讯及具体事宜请以学校官方发布渠道为准。如有疑问或勘误，请致信{' '}
                   <SiteLink href="mailto:baimoqilin@gmail.com">baimoqilin@gmail.com</SiteLink>
                   ，我们将于核实后及时妥善处理。
                 </p>
-                <SiteLink className="footer-project" href="/about.html">
-                  <Icon name="graduation" />
-                  校园里的事，在这里相遇
+                <SiteLink className="footer-project" href="/download.html">
+                  <Icon name="download" />
+                  下载 App
                 </SiteLink>
               </div>
               <nav className="site-footer__columns" aria-label="页脚">

@@ -278,6 +278,11 @@
   color: var(--ink-3);
   margin-top: 6px;
 }
+.admin-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
 .admin-table code {
   white-space: normal;
   overflow-wrap: anywhere;

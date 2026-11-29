@@ -32,7 +32,13 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
         const snippet = markdown.slice(Math.max(0, at - 35), Math.max(0, at - 35) + 180);
         return { ...e, snippet, path: store.folderPath(db, e.folder_id) };
       };
+      const homeEntry =
+        all.find((e) => e.title === '欢迎来到苏州中学' && e.folder_id == null) ||
+        all.find((e) => e.title === '欢迎来到苏州中学') ||
+        all.find((e) => e.folder_id == null) ||
+        null;
       return c.json({
+        home_entry_id: homeEntry ? homeEntry.id : null,
         folders: directory.map((f) => ({
           ...f,
           count: all.filter(
@@ -70,7 +76,7 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
       attachAuthors(contributors);
       const tree = folders();
       const entries = store.list(db);
-      const ordered = [];
+      const ordered = [...entries.filter((e) => e.folder_id == null)];
       for (const top of tree.filter((f) => !f.parent_id)) {
         ordered.push(...entries.filter((e) => e.folder_id === top.id));
         for (const sub of tree.filter((f) => f.parent_id === top.id))
@@ -119,24 +125,43 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
         const result = db.$client
           .transaction(() => {
             const user = c.get('user');
+            const isOperator = user.role === 'operator';
             const target = kind === 'wiki_edit' ? store.entry(db, c.req.param('id')) : null;
-            if (target?.manual_locked || target?.auto_locked)
+            if (target?.auto_locked || (target?.manual_locked && !isOperator))
               throw error(
                 409,
-                target.manual_locked
-                  ? `词条已手动锁定：${target.lock_reason}`
-                  : '词条正在审核，暂时不能编辑',
+                target.auto_locked
+                  ? '词条正在审核，暂时不能编辑'
+                  : `词条已手动锁定：${target.lock_reason}`,
               );
-            const day = require('../menu/schedule').localDay(Date.now());
-            const start = Math.floor(Date.parse(day + 'T00:00:00+08:00') / 1000);
-            if (
-              query(
-                db,
-                "SELECT count(*) n FROM moderation_requests WHERE user_id=? AND kind IN ('wiki_create','wiki_edit') AND created_at>=? AND created_at<?",
-              ).get(user.id, start, start + 86400).n >= 10
-            )
-              throw error(429, '每天最多提交 10 次 Wiki 申请，请明天再来');
+            if (!isOperator) {
+              const day = require('../menu/schedule').localDay(Date.now());
+              const start = Math.floor(Date.parse(day + 'T00:00:00+08:00') / 1000);
+              if (
+                query(
+                  db,
+                  "SELECT count(*) n FROM moderation_requests WHERE user_id=? AND kind IN ('wiki_create','wiki_edit') AND created_at>=? AND created_at<?",
+                ).get(user.id, start, start + 86400).n >= 10
+              )
+                throw error(429, '每天最多提交 10 次 Wiki 申请，请明天再来');
+            }
             const payload = store.validate(db, user, body(c), target);
+            if (isOperator) {
+              const publishedId = store.publish(
+                db,
+                { id: null, kind, user_id: user.id },
+                payload,
+                user,
+              );
+              audit(
+                db,
+                user.id,
+                null,
+                kind === 'wiki_create' ? 'wiki.entry.created' : 'wiki.entry.published',
+                { id: publishedId, title: payload.title, summary: payload.summary },
+              );
+              return { id: publishedId, entry_id: publishedId, published: true };
+            }
             return moderation.submit(
               user,
               kind,
@@ -145,6 +170,15 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
             );
           })
           .immediate();
+        if (result.published) {
+          return c.json(
+            {
+              ...result,
+              message: kind === 'wiki_create' ? '词条已直接发布' : '词条修改已直接发布',
+            },
+            200,
+          );
+        }
         return c.json(
           { ...result, message: kind === 'wiki_create' ? '词条已提交审核' : '词条修改已提交审核' },
           202,
@@ -152,6 +186,150 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
       }),
     );
   }
+  app.post(
+    '/api/wiki/submissions/batch',
+    student,
+    action((c) => {
+      const user = c.get('user');
+      const isOperator = user.role === 'operator';
+      const raw = body(c);
+      const changes = Array.isArray(raw.changes) ? raw.changes : null;
+      if (!changes || !changes.length) throw error(422, '请至少选择一项待提交的词条更改');
+      const maxBatch = isOperator ? 50 : 10;
+      if (changes.length > maxBatch) throw error(422, `单次最多一并提交 ${maxBatch} 项 Wiki 更改`);
+      const submissions = db.$client
+        .transaction(() => {
+          if (!isOperator) {
+            const day = require('../menu/schedule').localDay(Date.now());
+            const start = Math.floor(Date.parse(day + 'T00:00:00+08:00') / 1000);
+            const used = query(
+              db,
+              "SELECT count(*) n FROM moderation_requests WHERE user_id=? AND kind IN ('wiki_create','wiki_edit') AND created_at>=? AND created_at<?",
+            ).get(user.id, start, start + 86400).n;
+            if (used + changes.length > 10) {
+              const left = Math.max(0, 10 - used);
+              throw error(
+                429,
+                left
+                  ? `每天最多提交 10 次 Wiki 申请，今日剩余 ${left} 次`
+                  : '每天最多提交 10 次 Wiki 申请，请明天再来',
+              );
+            }
+          }
+          const seenTargets = new Set();
+          const created = [];
+          for (const item of changes) {
+            const kind =
+              item?.kind === 'wiki_edit'
+                ? 'wiki_edit'
+                : item?.kind === 'wiki_create'
+                  ? 'wiki_create'
+                  : null;
+            if (!kind) throw error(422, '更改类型无效');
+            const label =
+              typeof item.title === 'string' && item.title.trim()
+                ? item.title.trim()
+                : '未命名词条';
+            try {
+              const target = kind === 'wiki_edit' ? store.entry(db, item.entry_id) : null;
+              if (target) {
+                if (seenTargets.has(target.id)) throw error(422, '同一词条不能重复提交');
+                seenTargets.add(target.id);
+                if (target.auto_locked || (target.manual_locked && !isOperator))
+                  throw error(
+                    409,
+                    target.auto_locked
+                      ? '词条正在审核，暂时不能编辑'
+                      : `词条已手动锁定：${target.lock_reason}`,
+                  );
+              }
+              const summary =
+                typeof item.summary === 'string' && item.summary.trim()
+                  ? item.summary
+                  : raw.summary;
+              const payload = store.validate(db, user, { ...item, summary }, target);
+              if (isOperator) {
+                const publishedId = store.publish(
+                  db,
+                  { id: null, kind, user_id: user.id },
+                  payload,
+                  user,
+                );
+                audit(
+                  db,
+                  user.id,
+                  null,
+                  kind === 'wiki_create' ? 'wiki.entry.created' : 'wiki.entry.published',
+                  { id: publishedId, title: payload.title, summary: payload.summary },
+                );
+                created.push({
+                  id: publishedId,
+                  kind,
+                  title: payload.title,
+                  entry_id: publishedId,
+                  published: true,
+                });
+              } else {
+                const result = moderation.submit(
+                  user,
+                  kind,
+                  payload,
+                  target ? String(target.id) : store.normalize(payload.title),
+                );
+                created.push({
+                  id: result.id,
+                  kind,
+                  title: payload.title,
+                  entry_id: target ? target.id : null,
+                });
+              }
+            } catch (e) {
+              if (changes.length > 1 && e && typeof e.message === 'string') {
+                e.message = `「${label}」：${e.message}`;
+              }
+              throw e;
+            }
+          }
+          return created;
+        })
+        .immediate();
+      if (isOperator) {
+        const message =
+          submissions.length === 1
+            ? submissions[0].kind === 'wiki_create'
+              ? '词条已直接发布'
+              : '词条修改已直接发布'
+            : `已直接发布 ${submissions.length} 项 Wiki 更改`;
+        return c.json(
+          {
+            id: submissions[0].id,
+            entry_id: submissions[0].entry_id,
+            published: true,
+            count: submissions.length,
+            submissions,
+            message,
+          },
+          200,
+        );
+      }
+      const message =
+        submissions.length === 1
+          ? submissions[0].kind === 'wiki_create'
+            ? '词条已提交审核'
+            : '词条修改已提交审核'
+          : `已一并提交 ${submissions.length} 项 Wiki 更改审核`;
+      return c.json(
+        {
+          id: submissions[0].id,
+          published: false,
+          count: submissions.length,
+          submissions,
+          message,
+        },
+        202,
+      );
+    }),
+  );
   app.post(
     '/api/wiki/images',
     student,
@@ -291,7 +469,8 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
   });
   manage('put', '/api/admin/wiki/entries/:id', (c, value) => {
     const old = store.entry(db, c.req.param('id'));
-    const folderId = store.folder(db, value.folder_id ?? old.folder_id).id;
+    const folderId =
+      value.folder_id === undefined ? old.folder_id : store.optionalFolder(db, value.folder_id);
     const position = Number(value.position ?? old.position);
     if (!Number.isSafeInteger(position) || Math.abs(position) > 1000000)
       throw error(422, '排序须为整数');

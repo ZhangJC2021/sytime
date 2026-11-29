@@ -13,15 +13,15 @@ export const aboutTeams: { year: string; members: AboutMember[] }[] = [
       { ...li, role: 'Co-Founder' },
       { ...xu, role: 'Founding Engineer' },
       { ...yang, role: 'Founding Engineer' },
-      { name: '孙海博', role: 'Geospatial Engineer', avatar: '' },
+      { name: '孙海博', role: 'Geospatial Engineer', avatar: '/img/team/sun-haibo.png' },
       { name: '郑智允', role: 'Full Stack Engineer', avatar: '/img/team/zheng-zhiyun.png' },
-      { name: '李今希', role: 'Full Stack Engineer', avatar: '' },
+      { name: '李今希', role: 'Full Stack Engineer', avatar: '/img/team/li-jinxi.png' },
     ],
   },
   {
     year: '初创',
     members: [
-      { name: '王勇亮', role: 'Founder', github: 'wyl-b', avatar: '/img/team/wyl-b.png' },
+      { name: '王勇量', role: 'Founder', github: 'wyl-b', avatar: '/img/team/wyl-b.png' },
       { ...li, role: 'Founding Engineer' },
       { ...zhou, role: 'Founding Engineer' },
       { ...xu, role: 'Founding Engineer' },

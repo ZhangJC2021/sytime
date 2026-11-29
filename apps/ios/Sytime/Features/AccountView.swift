@@ -144,7 +144,7 @@ struct LoginView: View {
           }.font(.subheadline).padding(.vertical, 4)
         }
         .keyframeAnimator(initialValue: LoginConsentFeedback(), trigger: consentAttempts) {
-          content, value in
+          [reduceMotion] content, value in
           content.offset(x: reduceMotion ? 0 : value.offset)
             .opacity(reduceMotion ? value.opacity : 1)
         } keyframes: { _ in
@@ -290,7 +290,7 @@ struct AccountView: View {
             Image(systemName: "person.crop.circle").font(.system(size: 48)).foregroundStyle(.tint)
             Text("留下你的校园足迹").font(.title2.bold())
             Text("登录后收藏喜欢的小店，参与校园共建。").foregroundStyle(.secondary)
-            Button("登录") { app.showLogin = true }.buttonStyle(.glassProminent)
+            Button("登录") { app.showLogin = true }.sytimeProminentButtonStyle()
           }.padding(.vertical, 12)
         }
       }

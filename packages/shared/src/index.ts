@@ -74,6 +74,9 @@ export interface User {
   shop_layout_mode?: 'manual' | 'auto';
   default_collection_shops?: number | null;
   collection_default_public?: number;
+  created_at?: number;
+  first_login_at?: number | null;
+  last_login_at?: number | null;
 }
 export interface Dish {
   id: number;

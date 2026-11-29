@@ -73,7 +73,43 @@ struct FailureView: View {
     } description: {
       Text(message)
     } actions: {
-      Button("重试") { Task { await retry() } }.buttonStyle(.glassProminent)
+      Button("重试") { Task { await retry() } }.sytimeProminentButtonStyle()
+    }
+  }
+}
+
+extension View {
+  @ViewBuilder func sytimeProminentButtonStyle() -> some View {
+    if #available(iOS 26.0, *) {
+      buttonStyle(.glassProminent)
+    } else {
+      buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+    }
+  }
+
+  @ViewBuilder func sytimeGlassButtonStyle() -> some View {
+    if #available(iOS 26.0, *) {
+      buttonStyle(.glass)
+    } else {
+      buttonStyle(.bordered).buttonBorderShape(.capsule)
+    }
+  }
+
+  @ViewBuilder func sytimeGlassSurface<S: InsettableShape>(in shape: S) -> some View {
+    if #available(iOS 26.0, *) {
+      glassEffect(in: shape)
+    } else {
+      background(.regularMaterial, in: shape)
+        .overlay { shape.strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5) }
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+    }
+  }
+
+  @ViewBuilder func sytimeGlassSurface() -> some View {
+    if #available(iOS 26.0, *) {
+      glassEffect()
+    } else {
+      sytimeGlassSurface(in: Capsule())
     }
   }
 }
@@ -120,14 +156,19 @@ struct RemotePicture: View {
   let path: String
   var fit = false
   var label = "配图"
+  var zoomable = true
   @State private var image: UIImage?
   @State private var failed = false
   @State private var fullscreen = false
   var body: some View {
     Group {
       if let image {
-        Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
-          .onTapGesture { fullscreen = true }
+        if zoomable {
+          Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
+            .onTapGesture { fullscreen = true }
+        } else {
+          Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
+        }
       } else {
         Rectangle().fill(.quaternary).overlay {
           if failed {
@@ -178,6 +219,39 @@ struct RemotePicture: View {
           }
         }
       }
+  }
+}
+
+struct AccountAvatarBadge: View {
+  @Environment(AppModel.self) private var app
+  var size: CGFloat = 28
+  var body: some View {
+    Group {
+      if app.isLoggedIn && !app.user["avatar_url"].string.isEmpty {
+        RemotePicture(
+          path: app.user["avatar_url"].string, label: "我的账号", zoomable: false
+        )
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .overlay(Circle().strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5))
+      } else if app.isLoggedIn {
+        let name = app.user.text("nickname", app.user.text("username", "我"))
+        let initial = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
+        ZStack {
+          Circle().fill(Color.accentColor.opacity(0.16))
+          Text(initial.isEmpty ? "我" : initial)
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(Color.accentColor)
+        }
+        .frame(width: size, height: size)
+        .overlay(Circle().strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.75))
+      } else {
+        Image(systemName: "person.crop.circle")
+          .font(.system(size: size * 0.78))
+          .frame(width: size, height: size)
+      }
+    }
+    .accessibilityLabel(app.isLoggedIn ? "我的账号" : "登录与我的")
   }
 }
 

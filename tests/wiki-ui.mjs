@@ -103,7 +103,7 @@ try {
     position: 1,
   });
   const emptyFolder = await api('/api/admin/wiki/folders', admin.token, { name: '空目录' });
-  const markdown = `## 借阅指南\n\n这里是校园的阅读空间，**带好学生卡**，请保持安静。\n\n> 阅读让我们相遇。\n\n| 楼层 | 服务 |\n| --- | --- |\n| 一楼 | 借还书 |\n| 二楼 | 自习 |\n\n- [x] 携带学生卡\n- [ ] 归还图书\n\n\`\`\`js\nconst library = '校园';\n\`\`\`\n\n!!! note "借阅提示"\n    请按时归还图书。\n\n??? tip "一个校园故事"\n    这是被折叠的校园故事。\n\n## 开放时间\n\n${'周一到周五，欢迎来阅读。\n\n'.repeat(25)}\n## 参考资料\n\n[外部资料](https://example.com) · [站内 Wiki](/wiki.html)\n`;
+  const markdown = `::maintenance{type="stub"}\n\n## 借阅指南\n\n这里是校园的阅读空间，**“带好学生卡”**紧跟中文，~~「旧规则」~~已更新，||其实二楼靠窗最安静||^[行内角标说明]，请保持安静[^1]。\n\n> 阅读让我们相遇。\n\n| 楼层 | 服务 |\n| --- | --- |\n| 一楼 | 借还书 |\n| 二楼 | 自习 |\n\n- [x] 携带学生卡\n- [ ] 归还图书\n\n\`\`\`js\nconst library = '校园' || '备用';\n\`\`\`\n\n!!! note "借阅提示"\n    请按时归还图书。\n\n??? tip "一个校园故事"\n    这是被折叠的校园故事。\n\n## 开放时间\n\n${'周一到周五，欢迎来阅读。\n\n'.repeat(25)}\n## 参考资料\n\n[外部资料](https://example.com) · [站内 Wiki](/wiki.html)\n\n[^1]: 请遵守阅览区安静公约。\n`;
   const payload = {
     title: '图书馆指南',
     aliases: ['藏书楼'],
@@ -111,6 +111,15 @@ try {
     sources: ['https://example.com/original'],
     folder_id: folder.id,
   };
+  const welcomeRequest = await api('/api/wiki/entries', student.token, {
+    title: '欢迎来到苏州中学',
+    markdown:
+      '## 校园百科简介\n\n欢迎来到苏州中学校园 Wiki，这里汇聚同学们共同编写的校园生活指南。',
+    folder_id: null,
+  });
+  await api(`/api/admin/reviews/${welcomeRequest.id}/decision`, admin.token, {
+    decision: 'approve',
+  });
   const pending = await api('/api/wiki/entries', student.token, payload);
   const published = await api(`/api/admin/reviews/${pending.id}/decision`, admin.token, {
     decision: 'approve',
@@ -124,27 +133,41 @@ try {
   const bare = await api(`/api/admin/reviews/${bareRequest.id}/decision`, admin.token, {
     decision: 'approve',
   });
-  for (const width of [1440, 1024, 390, 1600, 2000])
+  for (const width of [1440, 1024, 820, 390, 1600, 2000])
     for (const theme of ['light', 'dark']) {
       const { ctx, page } = await context(null, width, theme);
       await page.goto(base + '/wiki.html');
-      await page.getByLabel('搜索校园百科').waitFor();
+      await page.getByRole('heading', { name: '欢迎来到苏州中学', exact: true }).waitFor();
       check(
-        (await page.locator('.wiki-content form').count()) === 1 &&
-          (await page.locator('.wiki-content h1, .wiki-content h2, .wiki-list').count()) === 0,
-        'homepage contains only search',
+        (await page.locator('.wiki-content h1').innerText()) === '欢迎来到苏州中学' &&
+          (await page.locator('.wiki-content form.wiki-search').count()) === 0,
+        'homepage renders 欢迎来到苏州中学 instead of search box',
       );
-      if (width >= 1220) {
+      if (width >= 768) {
         const parent = page.getByRole('button', { name: '校园生活', exact: true });
         const child = page.getByRole('button', { name: '图书馆', exact: true });
+        const secondFolder = page.getByRole('button', { name: '校园往事', exact: true });
         await parent.click();
         await child.click();
+        await secondFolder.click();
         check(
           (await parent.getAttribute('aria-expanded')) === 'true' &&
-            (await child.getAttribute('aria-expanded')) === 'true',
+            (await child.getAttribute('aria-expanded')) === 'true' &&
+            (await secondFolder.getAttribute('aria-expanded')) === 'true',
           'folder text expands correct child without collapsing parent',
         );
         check(new URL(page.url()).search === '', 'expansion does not navigate');
+        // Clicking an article inside one folder keeps other expanded folders open.
+        await page.locator('.wiki-tree a').filter({ hasText: '图书馆指南' }).click();
+        await page.getByRole('heading', { name: '图书馆指南', exact: true }).waitFor();
+        check(
+          (await secondFolder.getAttribute('aria-expanded')) === 'true',
+          'clicking article preserves other expanded folders without resetting tree',
+        );
+        await page.goto(base + '/wiki.html');
+        await page.getByRole('heading', { name: '欢迎来到苏州中学', exact: true }).waitFor();
+        await parent.click();
+        await child.click();
         await child.click();
         check(
           (await parent.getAttribute('aria-expanded')) === 'true' &&
@@ -174,19 +197,67 @@ try {
           'mobile tree article closes drawer',
         );
         await page.goto(base + '/wiki.html');
-        await page.getByLabel('搜索校园百科').waitFor();
+        await page.getByRole('heading', { name: '欢迎来到苏州中学', exact: true }).waitFor();
       }
       if (width > 992)
         check(
           (await page.locator('.site-nav a[aria-current="page"]').innerText()) === 'Wiki',
           'desktop active Wiki',
         );
-      await page.getByLabel('搜索校园百科').fill('tsg');
-      await page.getByRole('button', { name: '搜索', exact: true }).click();
+      if (width >= 768) {
+        const sidebarSearch = page.getByLabel('搜索校园百科');
+        await sidebarSearch.fill('tsg');
+        await sidebarSearch.press('Enter');
+      } else {
+        await page.getByRole('button', { name: '搜索百科', exact: true }).click();
+        await page.getByLabel('搜索词条').fill('tsg');
+        await page.locator('.wiki-mobile-search__submit').click();
+      }
       await page.getByRole('heading', { name: '“tsg”的搜索结果' }).waitFor();
       await page.locator('.wiki-list a').first().click();
       await page.getByRole('heading', { name: '图书馆指南', exact: true }).waitFor();
       await page.locator('.wiki-note').waitFor();
+      check(
+        (await page
+          .locator('.wiki-markdown strong')
+          .filter({ hasText: '“带好学生卡”' })
+          .count()) === 1,
+        'CJK bold adjacent to Chinese punctuation',
+      );
+      check(
+        (await page.locator('.wiki-markdown del').filter({ hasText: '「旧规则」' }).count()) === 1,
+        'CJK strikethrough adjacent to Chinese punctuation',
+      );
+      const heimu = page.locator('.wiki-heimu').first();
+      check(
+        (await heimu.innerText()).includes('其实二楼靠窗最安静') &&
+          (await heimu.getAttribute('title')) === '你知道的太多了',
+        'heimu spoiler rendered with tooltip',
+      );
+      await heimu.click();
+      check((await heimu.getAttribute('data-revealed')) === 'true', 'heimu toggles on click');
+      check(
+        (await page.locator('.wiki-ambox--stub .wiki-ambox__title').innerText()) ===
+          '本词条内容有待完善',
+        'maintenance ambox rendered',
+      );
+      check(
+        (await page.locator('.wiki-markdown a[data-footnote-ref]').count()) === 2 &&
+          (await page.locator('.wiki-markdown .footnotes li[id]').count()) === 2 &&
+          (await page.locator('.wiki-markdown .wiki-footnotes__title').innerText()) === '注释',
+        'inline and GFM footnotes rendered with localized heading and anchor ids',
+      );
+      // Verify bidirectional footnote jump on both desktop and mobile
+      const beforeFnScroll = await page.evaluate(() => window.scrollY);
+      await page.locator('.wiki-markdown a[data-footnote-ref]').first().click();
+      await page.waitForTimeout(150);
+      const afterFnScroll = await page.evaluate(() => window.scrollY);
+      check(afterFnScroll > beforeFnScroll + 100, `footnote ref jumps down (${width})`);
+      await page.locator('.wiki-markdown a[data-footnote-backref]').first().click();
+      await page.waitForTimeout(150);
+      const afterBackScroll = await page.evaluate(() => window.scrollY);
+      check(afterBackScroll < afterFnScroll - 100, `footnote backref jumps back up (${width})`);
+      await page.evaluate(() => window.scrollTo(0, 0));
       check(
         (await page.locator('.wiki-note').innerText()).includes('请按时归还图书'),
         'MkDocs admonition',
@@ -208,9 +279,9 @@ try {
       });
       const unit = width >= 2000 ? 24 : width >= 1600 ? 22 : 20;
       const grid = Math.min(width, 61 * unit);
-      const left = width >= 1220 ? 12.1 * unit : 0;
-      const right = width >= 960 ? 12.1 * unit : 0;
-      const gutter = width >= 1220 ? 1.2 * unit : 0.8 * unit;
+      const left = width >= 1220 ? 12.1 * unit : width >= 1024 ? 224 : width >= 768 ? 196 : 0;
+      const right = width >= 1220 ? 12.1 * unit : width >= 1024 ? 204 : width >= 768 ? 168 : 0;
+      const gutter = width >= 1024 ? 1.2 * unit : width >= 768 ? unit : 0.8 * unit;
       const expected = [(width - grid) / 2 + left + gutter, grid - left - right - gutter * 2];
       check(
         Math.abs(geometry.x - expected[0]) < 1 && Math.abs(geometry.width - expected[1]) < 1,
@@ -229,7 +300,7 @@ try {
         path: path.join(output, `article-${width}-${theme}.png`),
         fullPage: true,
       });
-      if (width < 993) {
+      if (width < 768) {
         await page.getByRole('button', { name: '百科目录', exact: true }).click();
         check(await page.locator('#wiki-directory').isVisible(), 'mobile directory opens');
         await page.locator('.wiki-tree a.md-nav__link[aria-current="page"]').click();
@@ -240,8 +311,38 @@ try {
         await page.getByRole('button', { name: '本页大纲', exact: true }).click();
         await page.locator('#wiki-outline a').filter({ hasText: '开放时间' }).click();
         check((await page.locator('#wiki-outline').isVisible()) === false, 'mobile outline closes');
-      } else
-        check((await page.locator('#wiki-outline a').count()) === 3, 'desktop outline generated');
+      } else {
+        check(
+          await page.locator('#wiki-directory').isVisible(),
+          `desktop directory visible ${width}`,
+        );
+        check((await page.locator('#wiki-outline a').count()) === 4, 'desktop outline generated');
+        await page.setViewportSize({ width, height: 600 });
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const sidebarBounds = await page.evaluate(() => {
+          const footerTop =
+            document.querySelector('.site-footer')?.getBoundingClientRect().top ?? 0;
+          const dirWrap = document.querySelector('#wiki-directory .md-sidebar__scrollwrap');
+          const outWrap = document.querySelector('#wiki-outline .md-sidebar__scrollwrap');
+          return {
+            footerTop,
+            dirBottom: dirWrap?.getBoundingClientRect().bottom ?? 0,
+            outBottom: outWrap?.getBoundingClientRect().bottom ?? 0,
+            outOverflow: outWrap ? outWrap.scrollHeight - outWrap.clientHeight : 0,
+          };
+        });
+        check(
+          sidebarBounds.dirBottom <= sidebarBounds.footerTop + 1 &&
+            sidebarBounds.outBottom <= sidebarBounds.footerTop + 1,
+          `sticky sidebars do not overlap footer on compact viewport (${width}x600)`,
+        );
+        check(
+          sidebarBounds.outOverflow <= 1,
+          `short outline has no phantom scrollbar overflow (${width})`,
+        );
+        await page.setViewportSize({ width, height: 950 });
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
       await page.getByRole('link', { name: '修订历史', exact: true }).click();
       await page.locator('.wiki-history li a').first().click();
       await page.getByRole('heading', { name: /历史公开快照/ }).waitFor();
@@ -430,18 +531,51 @@ try {
   await input.selectText();
   await editor.locator('button[data-name="bold"]').click();
   check((await input.inputValue()).includes('**工具栏测试**'), 'library toolbar formats selection');
+  await input.fill('隐藏吐槽');
+  await input.selectText();
+  await editor.getByRole('button', { name: '插入黑幕', exact: true }).click();
+  check((await input.inputValue()).includes('||隐藏吐槽||'), 'heimu toolbar wraps selection');
+  await editor.getByRole('button', { name: '插入模板 ▾', exact: true }).click();
+  await editor.getByRole('button', { name: /待完善（小作品）/ }).click();
+  check(
+    (await input.inputValue()).startsWith('::maintenance{type="stub"}'),
+    'template menu inserts maintenance banner at top',
+  );
+  await editor.getByRole('button', { name: '插入模板 ▾', exact: true }).click();
+  await editor.getByRole('button', { name: /角标注释（行内）/ }).click();
+  check(
+    (await input.inputValue()).includes('^[这里填写角标注释内容]'),
+    'template menu inserts inline footnote',
+  );
   await input.fill(
     markdown +
       '\n新增的草稿内容。\n' +
       imageMarkdown +
       '\n\n## 参考资料\n\n[参考链接](https://example.com/edited)',
   );
-  await editor.getByLabel('本次编辑摘要（必填）').fill('补充开放时间说明');
   check((await fetch(base + imageUrl)).status === 404, 'pending image stays private to guests');
   check(
     (await editor.request.get(base + imageUrl)).status() === 200,
     'author can preview a pending image',
   );
+  let switchDialogs = 0;
+  const onSwitchDialog = (d) => {
+    switchDialogs++;
+    void d.dismiss();
+  };
+  editor.on('dialog', onSwitchDialog);
+  await editor.getByRole('button', { name: '校园往事' }).click();
+  await editor.locator('.wiki-ide-tree__file', { hasText: '校园随笔' }).click();
+  await editor.waitForFunction(
+    () => document.querySelector('#wiki-entry-title')?.value === '校园随笔',
+  );
+  await input.fill('这是一段没有小标题的正文，补充了一句新内容。');
+  await editor.locator('.wiki-ide-tree__file', { hasText: '图书馆指南' }).click();
+  await editor.waitForFunction(
+    () => document.querySelector('#wiki-entry-title')?.value === '图书馆指南',
+  );
+  editor.off('dialog', onSwitchDialog);
+  check(switchDialogs === 0, 'switching files inside editor never triggers leave confirm dialog');
   await audit(editor, 'Wiki editor');
   await editor.screenshot({ path: path.join(output, 'editor.png'), fullPage: true });
   await editor.setViewportSize({ width: 390, height: 950 });
@@ -459,23 +593,33 @@ try {
   editor.once('dialog', (d) => d.accept());
   await editor.reload();
   check((await input.inputValue()).includes('新增的草稿内容'), 'draft survives reload');
-  await editor.route('**/api/wiki/entries/*/submissions', (route) => route.abort());
-  await editor.getByRole('button', { name: '提交审核', exact: true }).click();
+  await editor.getByRole('button', { name: '提交审核 (2)', exact: true }).click();
+  await editor.locator('.wiki-submit-dialog[open]').waitFor();
+  await editor.getByLabel('附言 / 编辑摘要（必填）').fill('补充开放时间与校园随笔说明');
+  await audit(editor, 'Wiki submit dialog');
+  await editor.route('**/api/wiki/submissions/batch', (route) => route.abort());
+  await editor.getByRole('button', { name: '确认一并提交 (2)', exact: true }).click();
   await editor.getByRole('alert').filter({ hasText: '网络连接失败' }).waitFor();
   check((await input.inputValue()).includes('新增的草稿内容'), 'failed network preserves input');
-  await editor.unroute('**/api/wiki/entries/*/submissions');
-  await editor.getByRole('button', { name: '提交审核', exact: true }).click();
-  await editor.getByText('词条修改已提交审核', { exact: true }).waitFor();
+  await editor.unroute('**/api/wiki/submissions/batch');
+  await editor.getByRole('button', { name: '确认一并提交 (2)', exact: true }).click();
+  await editor.getByText('已一并提交 2 项 Wiki 更改审核', { exact: true }).waitFor();
   check(
     !(await editor.evaluate(() =>
-      Object.keys(localStorage).some((k) => k.startsWith('wiki-draft:')),
+      Object.keys(localStorage).some(
+        (k) => k.startsWith('wiki-draft:') || k.startsWith('wiki-workspace:'),
+      ),
     )),
     'submitted draft cleaned',
   );
   await studentCtx.close();
   const { ctx: adminCtx, page: adminPage } = await context(admin);
   await adminPage.goto(base + '/admin.html#reviews');
-  await adminPage.getByRole('button', { name: '查看详情' }).first().click();
+  await adminPage
+    .locator('li', { hasText: '图书馆指南' })
+    .getByRole('button', { name: '查看详情' })
+    .first()
+    .click();
   await adminPage.getByRole('region', { name: 'Markdown 文本差异' }).waitFor();
   check(
     (await adminPage.locator('.wiki-diff-add').innerText()).includes('新增的草稿内容'),

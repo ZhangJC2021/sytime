@@ -68,6 +68,7 @@ struct CampusAtlas: UIViewRepresentable {
   let places: [CampusPlace]
   let selected: String?
   let mode: CampusMapMode
+  var isDark: Bool = false
   let reset: Int
   let zoomCommand: Int
   let northCommand: Int
@@ -77,23 +78,93 @@ struct CampusAtlas: UIViewRepresentable {
   func updateUIView(_ view: AtlasMapView, context: Context) {
     view.onSelect = onSelect
     view.configure(
-      places, selected: selected, mode: mode, reset: reset,
+      places, selected: selected, mode: mode, isDark: isDark, reset: reset,
       zoom: zoomCommand, north: northCommand, pitch: pitchCommand)
   }
   static func dismantleUIView(_ view: AtlasMapView, coordinator: ()) { view.stopMotion() }
 }
 
+enum CampusMapPalette {
+  static let lightBackground = UIColor(campusHex: "#f0eee5")
+  static let darkBackground = UIColor(campusHex: "#141916")
+  private static let darkHexMap: [String: String] = [
+    "#f0eee5": "#141916",
+    "#e3dfd6": "#1c231f",
+    "#e4e9d4": "#1a241e",
+    "#e5ddc8": "#252c28",
+    "#d5d6c7": "#252c28",
+    "#e2daca": "#232925",
+    "#c1d7ac": "#243829",
+    "#cbdcb8": "#29402e",
+    "#a3d2d8": "#1d3c47",
+    "#82b3ac": "#234542",
+    "#d8a185": "#5b4136",
+    "#cb927e": "#5c3932",
+    "#bb675b": "#633630",
+    "#8cae8d": "#253f2a",
+    "#a0bb81": "#2c472c",
+    "#84b078": "#26422a",
+    "#a9c696": "#325236",
+    "#91b980": "#2e4e32",
+    "#fffdf4": "#343e38",
+    "#fffbed": "#8fa195",
+    "#b2ada0": "#474e48",
+    "#ede3cc": "#4a483f",
+    "#dfb58e": "#664c38",
+    "#e8c990": "#695637",
+    "#c5cddb": "#434e61",
+    "#e4b89e": "#684b3e",
+    "#d6d8cf": "#474d49",
+    "#eee8da": "#524f46",
+    "#cfbea5": "#594c3d",
+    "#e9deca": "#595143",
+    "#c58566": "#6b4333",
+    "#9f6e54": "#5a3b2c",
+  ]
+  static func darkColor(for hex: String) -> UIColor {
+    if let mapped = darkHexMap[hex.lowercased()] {
+      return UIColor(campusHex: mapped)
+    }
+    let rgb = UInt32(hex.dropFirst(), radix: 16) ?? 0x808080
+    let r = Double((rgb >> 16) & 255) / 255
+    let g = Double((rgb >> 8) & 255) / 255
+    let b = Double(rgb & 255) / 255
+    let luma = 0.299 * r + 0.587 * g + 0.114 * b
+    let dr = min(1, max(0, (luma + (r - luma) * 0.85) * 0.45 + 0.05))
+    let dg = min(1, max(0, (luma + (g - luma) * 0.85) * 0.47 + 0.06))
+    let db = min(1, max(0, (luma + (b - luma) * 0.85) * 0.48 + 0.06))
+    return UIColor(red: dr, green: dg, blue: db, alpha: 1)
+  }
+  static func selectionEmission(dark: Bool) -> UIColor {
+    dark
+      ? UIColor(red: 0.18, green: 0.34, blue: 0.22, alpha: 1)
+      : UIColor(red: 0.12, green: 0.20, blue: 0.08, alpha: 1)
+  }
+  static func labelText(dark: Bool) -> UIColor {
+    dark ? UIColor(campusHex: "#e4ece6") : UIColor(campusHex: "#465348")
+  }
+  static func labelBackground(dark: Bool) -> UIColor {
+    dark
+      ? UIColor(campusHex: "#1b231e").withAlphaComponent(0.90)
+      : UIColor(campusHex: "#fffdf4").withAlphaComponent(0.88)
+  }
+}
+
 final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
   private let sceneView = SCNView()
   private let cameraNode = SCNNode()
+  private let ambientLight = SCNLight()
+  private let sunLight = SCNLight()
   private let overview = SCNNode()
   private let experimental = SCNNode()
+  private var themedMaterials: [(material: SCNMaterial, light: UIColor, dark: UIColor)] = []
   private var buildings: [(SCNNode, Double)] = []
   private var placeNodes: [String: [SCNNode]] = [:]
   private var buttons: [String: CampusPlaceLabel] = [:]
   private var places: [CampusPlace] = []
   private(set) var camera = CampusCamera()
   private(set) var mode: CampusMapMode = .overview
+  private(set) var isDark: Bool = false
   private var selectedID: String?
   private var commands = [0, 0, 0, 0]
   private var previousSize = CGSize.zero
@@ -125,7 +196,7 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
     isMultipleTouchEnabled = true
     accessibilityIdentifier = "campus-atlas"
     let scene = SCNScene()
-    scene.background.contents = UIColor(campusHex: "#f0eee5")
+    scene.background.contents = CampusMapPalette.lightBackground
     sceneView.scene = scene
     sceneView.antialiasingMode = .multisampling4X
     sceneView.isUserInteractionEnabled = false
@@ -139,14 +210,14 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
     scene.rootNode.addChildNode(cameraNode)
     sceneView.pointOfView = cameraNode
     let ambient = SCNNode()
-    ambient.light = SCNLight()
-    ambient.light?.type = .ambient
-    ambient.light?.intensity = 750
+    ambientLight.type = .ambient
+    ambientLight.intensity = 750
+    ambient.light = ambientLight
     scene.rootNode.addChildNode(ambient)
     let sun = SCNNode()
-    sun.light = SCNLight()
-    sun.light?.type = .directional
-    sun.light?.intensity = 450
+    sunLight.type = .directional
+    sunLight.intensity = 450
+    sun.light = sunLight
     sun.eulerAngles = SCNVector3(-0.7, -0.5, 0)
     scene.rootNode.addChildNode(sun)
     scene.rootNode.addChildNode(overview)
@@ -158,6 +229,7 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
     } else {
       let message = UILabel()
       message.text = "地图加载失败，请重新打开校园地图"
+      message.textColor = .secondaryLabel
       message.numberOfLines = 0
       message.textAlignment = .center
       message.frame = bounds
@@ -206,10 +278,55 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
 
   private func material(_ color: String, flat: Bool) -> SCNMaterial {
     let material = SCNMaterial()
-    material.diffuse.contents = UIColor(campusHex: color)
+    let light = UIColor(campusHex: color)
+    let dark = CampusMapPalette.darkColor(for: color)
+    material.diffuse.contents = isDark ? dark : light
     material.lightingModel = flat ? .constant : .lambert
     material.isDoubleSided = true
+    themedMaterials.append((material, light, dark))
     return material
+  }
+  private func styleLabel(_ button: CampusPlaceLabel, selected: Bool) {
+    button.textColor = CampusMapPalette.labelText(dark: isDark)
+    button.backgroundColor = CampusMapPalette.labelBackground(dark: isDark)
+    if selected {
+      button.layer.borderWidth = 2
+      button.layer.borderColor =
+        isDark ? UIColor(campusHex: "#7ed69a").cgColor : tintColor.cgColor
+    } else {
+      button.layer.borderWidth = isDark ? 0.5 : 0
+      button.layer.borderColor = UIColor.white.withAlphaComponent(0.16).cgColor
+    }
+  }
+  private func applySelectionEmission() {
+    let highlight = CampusMapPalette.selectionEmission(dark: isDark)
+    for (id, nodes) in placeNodes {
+      for node in nodes {
+        node.geometry?.firstMaterial?.emission.contents =
+          id == selectedID ? highlight : UIColor.black
+      }
+    }
+  }
+  private func applyAppearance(isDark: Bool) {
+    self.isDark = isDark
+    SCNTransaction.begin()
+    SCNTransaction.disableActions = true
+    sceneView.scene?.background.contents =
+      isDark ? CampusMapPalette.darkBackground : CampusMapPalette.lightBackground
+    ambientLight.intensity = isDark ? 680 : 750
+    ambientLight.color =
+      isDark ? UIColor(red: 0.90, green: 0.94, blue: 0.98, alpha: 1) : UIColor.white
+    sunLight.intensity = isDark ? 520 : 450
+    sunLight.color = isDark ? UIColor(red: 0.88, green: 0.93, blue: 1.0, alpha: 1) : UIColor.white
+    for entry in themedMaterials {
+      entry.material.diffuse.contents = isDark ? entry.dark : entry.light
+    }
+    applySelectionEmission()
+    SCNTransaction.commit()
+    for (id, button) in buttons {
+      styleLabel(button, selected: id == selectedID)
+    }
+    sceneView.setNeedsDisplay()
   }
   private func register(_ node: SCNNode, place: String?) {
     node.name = place
@@ -286,9 +403,12 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
   }
 
   func configure(
-    _ places: [CampusPlace], selected: String?, mode: CampusMapMode,
+    _ places: [CampusPlace], selected: String?, mode: CampusMapMode, isDark: Bool = false,
     reset: Int, zoom: Int, north: Int, pitch: Int
   ) {
+    if self.isDark != isDark {
+      applyAppearance(isDark: isDark)
+    }
     if self.places != places {
       for button in buttons.values { button.removeFromSuperview() }
       buttons.removeAll()
@@ -298,11 +418,10 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
         button.isAccessibilityElement = true
         button.text = place.name
         button.textAlignment = .center
-        button.textColor = UIColor(campusHex: "#465348")
         button.font = .systemFont(ofSize: 11, weight: .semibold)
-        button.backgroundColor = UIColor(campusHex: "#fffdf4").withAlphaComponent(0.88)
         button.layer.cornerRadius = 6
         button.clipsToBounds = true
+        styleLabel(button, selected: place.id == selected)
         button.accessibilityLabel = "\(place.name)，\(place.categoryName)，\(place.summary)"
         button.onActivate = { [weak self] in self?.onSelect?(place) }
         addSubview(button)
@@ -326,14 +445,8 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
       }
     }
     if selectedID != selected {
-      for (id, nodes) in placeNodes {
-        for node in nodes {
-          node.geometry?.firstMaterial?.emission.contents =
-            id == selected
-            ? UIColor(red: 0.12, green: 0.20, blue: 0.08, alpha: 1) : UIColor.black
-        }
-      }
       selectedID = selected
+      applySelectionEmission()
       if let place = places.first(where: { $0.id == selected }) { focus(place) }
     }
     let next = [reset, zoom, north, pitch]
@@ -392,8 +505,7 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
       button.isHidden = !visible
       button.frame = frame
       button.accessibilityTraits = place.id == selectedID ? [.button, .selected] : [.button]
-      button.layer.borderWidth = place.id == selectedID ? 2 : 0
-      button.layer.borderColor = tintColor.cgColor
+      styleLabel(button, selected: place.id == selectedID)
       if visible { occupied.append(frame) }
     }
   }

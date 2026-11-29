@@ -3,6 +3,7 @@ import './AdminPage.css';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { AdminAnalytics } from '../components/AdminAnalytics';
 import { AdminReviews } from '../components/AdminReviews';
 import { AdminTickets } from '../components/AdminTickets';
 import { PersonLink } from '../components/PersonLink';
@@ -38,6 +39,7 @@ const nav = [
   { key: 'content', label: '站点内容', icon: 'megaphone' },
   { key: 'wiki', label: 'Wiki 管理', icon: 'clipboard' },
   { key: 'titles', label: '头衔管理', icon: 'award' },
+  { key: 'analytics', label: '统计分析', icon: 'bar-chart' },
   { key: 'audit', label: '操作记录', icon: 'clock' },
 ];
 export function AdminPage() {
@@ -150,6 +152,8 @@ function AdminWorkspace() {
             <WikiManagement />
           ) : panel === 'titles' ? (
             <TitleManagement />
+          ) : panel === 'analytics' ? (
+            <AdminAnalytics />
           ) : (
             <Audit />
           )}

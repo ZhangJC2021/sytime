@@ -1,19 +1,257 @@
 .survey-scene {
+  --survey-bg-light: #f0eee5;
+  --survey-bg-dark: #141916;
+  --survey-ink-light: #414c40;
+  --survey-ink-dark: #e6efe8;
+  --survey-title-light: #414c40;
+  --survey-title-dark: #f2f7f3;
+  --survey-heading-light: #4e584b;
+  --survey-heading-dark: #d6e0d8;
+  --survey-heading-shadow-light: #fffdf4;
+  --survey-heading-shadow-dark: rgba(0, 0, 0, 0.72);
+  --survey-panel-light: #fffdf5;
+  --survey-panel-dark: rgba(24, 31, 27, 0.92);
+  --survey-panel-border-light: rgba(83, 96, 75, 0.1);
+  --survey-panel-border-dark: rgba(255, 255, 255, 0.12);
+  --survey-inspector-bg-light: #fffdf6f5;
+  --survey-inspector-bg-dark: rgba(22, 28, 25, 0.94);
+  --survey-shadow-light: 0 5px 22px #53604b12;
+  --survey-shadow-dark: 0 6px 24px rgba(0, 0, 0, 0.45);
+  --survey-inspector-shadow-light: 0 8px 35px #59624a18;
+  --survey-inspector-shadow-dark: 0 10px 36px rgba(0, 0, 0, 0.5);
+  --survey-control-ink-light: #4c5848;
+  --survey-control-ink-dark: #c9d5cc;
+  --survey-control-hover-light: #ecebdc;
+  --survey-control-hover-dark: #27322c;
+  --survey-mode-ink-light: #5c6656;
+  --survey-mode-ink-dark: #b9c6bc;
+  --survey-mode-active-bg-light: #e4e9d4;
+  --survey-mode-active-bg-dark: #253c2e;
+  --survey-mode-active-ink-light: #414c40;
+  --survey-mode-active-ink-dark: #ebf5ee;
+  --survey-focus-light: #a8733a;
+  --survey-focus-dark: #7ed69a;
+  --survey-legend-ink-light: #5b6555;
+  --survey-legend-ink-dark: #b6c3b9;
+  --survey-meta-ink-light: #6e7162;
+  --survey-meta-ink-dark: #97a59b;
+  --survey-key-building-light: #e3cfad;
+  --survey-key-building-dark: #5a5547;
+  --survey-key-green-light: #b5cc9d;
+  --survey-key-green-dark: #2c4632;
+  --survey-key-water-light: #95c6cf;
+  --survey-key-water-dark: #244c59;
+  --survey-key-sport-light: #ca927b;
+  --survey-key-sport-dark: #70433a;
+  --survey-state-bg-light: #f0eee5eb;
+  --survey-state-bg-dark: rgba(20, 25, 22, 0.92);
+  --survey-state-ink-light: #5c6251;
+  --survey-state-ink-dark: #c4d0c7;
+  --survey-state-btn-bg-light: #dcd9c8;
+  --survey-state-btn-bg-dark: #27322c;
+  --survey-spinner-track-light: #dddcca;
+  --survey-spinner-track-dark: #2d3831;
+  --survey-spinner-head-light: #9a916b;
+  --survey-spinner-head-dark: #7ed69a;
+  --survey-eyebrow-light: #87734c;
+  --survey-eyebrow-dark: #d5b57c;
+  --survey-close-ink-light: #6b705f;
+  --survey-close-ink-dark: #b3c0b6;
+  --survey-summary-ink-light: #616959;
+  --survey-summary-ink-dark: #bcc8bf;
+  --survey-fact-ink-light: #5e5942;
+  --survey-fact-ink-dark: #d4dccf;
+  --survey-fact-bg-light: #efeddf;
+  --survey-fact-bg-dark: #26302a;
+  --survey-prose-ink-light: #545c4d;
+  --survey-prose-ink-dark: #cbd6ce;
+  --survey-link-ink-light: #876637;
+  --survey-link-ink-dark: #8ad9a4;
+  --survey-refocus-ink-light: #8c6533;
+  --survey-refocus-ink-dark: #8ad9a4;
+  --survey-scroll-thumb-light: #c8c6b4;
+  --survey-scroll-thumb-dark: #4b5950;
+  --survey-hover-bg-light: #fffdf5;
+  --survey-hover-bg-dark: #1c2420;
+  --survey-hover-ink-light: #56523f;
+  --survey-hover-ink-dark: #e6efe8;
+
+  --survey-bg: var(--survey-bg-light);
+  --survey-ink: var(--survey-ink-light);
+  --survey-title: var(--survey-title-light);
+  --survey-heading: var(--survey-heading-light);
+  --survey-heading-shadow: var(--survey-heading-shadow-light);
+  --survey-panel: var(--survey-panel-light);
+  --survey-panel-border: var(--survey-panel-border-light);
+  --survey-inspector-bg: var(--survey-inspector-bg-light);
+  --survey-shadow: var(--survey-shadow-light);
+  --survey-inspector-shadow: var(--survey-inspector-shadow-light);
+  --survey-control-ink: var(--survey-control-ink-light);
+  --survey-control-hover: var(--survey-control-hover-light);
+  --survey-mode-ink: var(--survey-mode-ink-light);
+  --survey-mode-active-bg: var(--survey-mode-active-bg-light);
+  --survey-mode-active-ink: var(--survey-mode-active-ink-light);
+  --survey-focus: var(--survey-focus-light);
+  --survey-legend-ink: var(--survey-legend-ink-light);
+  --survey-meta-ink: var(--survey-meta-ink-light);
+  --survey-key-building: var(--survey-key-building-light);
+  --survey-key-green: var(--survey-key-green-light);
+  --survey-key-water: var(--survey-key-water-light);
+  --survey-key-sport: var(--survey-key-sport-light);
+  --survey-state-bg: var(--survey-state-bg-light);
+  --survey-state-ink: var(--survey-state-ink-light);
+  --survey-state-btn-bg: var(--survey-state-btn-bg-light);
+  --survey-spinner-track: var(--survey-spinner-track-light);
+  --survey-spinner-head: var(--survey-spinner-head-light);
+  --survey-eyebrow: var(--survey-eyebrow-light);
+  --survey-close-ink: var(--survey-close-ink-light);
+  --survey-summary-ink: var(--survey-summary-ink-light);
+  --survey-fact-ink: var(--survey-fact-ink-light);
+  --survey-fact-bg: var(--survey-fact-bg-light);
+  --survey-prose-ink: var(--survey-prose-ink-light);
+  --survey-link-ink: var(--survey-link-ink-light);
+  --survey-refocus-ink: var(--survey-refocus-ink-light);
+  --survey-scroll-thumb: var(--survey-scroll-thumb-light);
+  --survey-hover-bg: var(--survey-hover-bg-light);
+  --survey-hover-ink: var(--survey-hover-ink-light);
+
   position: relative;
   isolation: isolate;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #f0eee5;
-  color: #414c40;
+  background: var(--survey-bg);
+  color: var(--survey-ink);
+}
+:root[data-theme='dark'] .survey-scene {
+  --survey-bg: var(--survey-bg-dark);
+  --survey-ink: var(--survey-ink-dark);
+  --survey-title: var(--survey-title-dark);
+  --survey-heading: var(--survey-heading-dark);
+  --survey-heading-shadow: var(--survey-heading-shadow-dark);
+  --survey-panel: var(--survey-panel-dark);
+  --survey-panel-border: var(--survey-panel-border-dark);
+  --survey-inspector-bg: var(--survey-inspector-bg-dark);
+  --survey-shadow: var(--survey-shadow-dark);
+  --survey-inspector-shadow: var(--survey-inspector-shadow-dark);
+  --survey-control-ink: var(--survey-control-ink-dark);
+  --survey-control-hover: var(--survey-control-hover-dark);
+  --survey-mode-ink: var(--survey-mode-ink-dark);
+  --survey-mode-active-bg: var(--survey-mode-active-bg-dark);
+  --survey-mode-active-ink: var(--survey-mode-active-ink-dark);
+  --survey-focus: var(--survey-focus-dark);
+  --survey-legend-ink: var(--survey-legend-ink-dark);
+  --survey-meta-ink: var(--survey-meta-ink-dark);
+  --survey-key-building: var(--survey-key-building-dark);
+  --survey-key-green: var(--survey-key-green-dark);
+  --survey-key-water: var(--survey-key-water-dark);
+  --survey-key-sport: var(--survey-key-sport-dark);
+  --survey-state-bg: var(--survey-state-bg-dark);
+  --survey-state-ink: var(--survey-state-ink-dark);
+  --survey-state-btn-bg: var(--survey-state-btn-bg-dark);
+  --survey-spinner-track: var(--survey-spinner-track-dark);
+  --survey-spinner-head: var(--survey-spinner-head-dark);
+  --survey-eyebrow: var(--survey-eyebrow-dark);
+  --survey-close-ink: var(--survey-close-ink-dark);
+  --survey-summary-ink: var(--survey-summary-ink-dark);
+  --survey-fact-ink: var(--survey-fact-ink-dark);
+  --survey-fact-bg: var(--survey-fact-bg-dark);
+  --survey-prose-ink: var(--survey-prose-ink-dark);
+  --survey-link-ink: var(--survey-link-ink-dark);
+  --survey-refocus-ink: var(--survey-refocus-ink-dark);
+  --survey-scroll-thumb: var(--survey-scroll-thumb-dark);
+  --survey-hover-bg: var(--survey-hover-bg-dark);
+  --survey-hover-ink: var(--survey-hover-ink-dark);
+}
+@supports (color: light-dark(white, black)) {
+  .survey-scene {
+    --survey-bg: light-dark(var(--survey-bg-light), var(--survey-bg-dark));
+    --survey-ink: light-dark(var(--survey-ink-light), var(--survey-ink-dark));
+    --survey-title: light-dark(var(--survey-title-light), var(--survey-title-dark));
+    --survey-heading: light-dark(var(--survey-heading-light), var(--survey-heading-dark));
+    --survey-heading-shadow: light-dark(
+      var(--survey-heading-shadow-light),
+      var(--survey-heading-shadow-dark)
+    );
+    --survey-panel: light-dark(var(--survey-panel-light), var(--survey-panel-dark));
+    --survey-panel-border: light-dark(
+      var(--survey-panel-border-light),
+      var(--survey-panel-border-dark)
+    );
+    --survey-inspector-bg: light-dark(
+      var(--survey-inspector-bg-light),
+      var(--survey-inspector-bg-dark)
+    );
+    --survey-control-ink: light-dark(
+      var(--survey-control-ink-light),
+      var(--survey-control-ink-dark)
+    );
+    --survey-control-hover: light-dark(
+      var(--survey-control-hover-light),
+      var(--survey-control-hover-dark)
+    );
+    --survey-mode-ink: light-dark(var(--survey-mode-ink-light), var(--survey-mode-ink-dark));
+    --survey-mode-active-bg: light-dark(
+      var(--survey-mode-active-bg-light),
+      var(--survey-mode-active-bg-dark)
+    );
+    --survey-mode-active-ink: light-dark(
+      var(--survey-mode-active-ink-light),
+      var(--survey-mode-active-ink-dark)
+    );
+    --survey-focus: light-dark(var(--survey-focus-light), var(--survey-focus-dark));
+    --survey-legend-ink: light-dark(var(--survey-legend-ink-light), var(--survey-legend-ink-dark));
+    --survey-meta-ink: light-dark(var(--survey-meta-ink-light), var(--survey-meta-ink-dark));
+    --survey-key-building: light-dark(
+      var(--survey-key-building-light),
+      var(--survey-key-building-dark)
+    );
+    --survey-key-green: light-dark(var(--survey-key-green-light), var(--survey-key-green-dark));
+    --survey-key-water: light-dark(var(--survey-key-water-light), var(--survey-key-water-dark));
+    --survey-key-sport: light-dark(var(--survey-key-sport-light), var(--survey-key-sport-dark));
+    --survey-state-bg: light-dark(var(--survey-state-bg-light), var(--survey-state-bg-dark));
+    --survey-state-ink: light-dark(var(--survey-state-ink-light), var(--survey-state-ink-dark));
+    --survey-state-btn-bg: light-dark(
+      var(--survey-state-btn-bg-light),
+      var(--survey-state-btn-bg-dark)
+    );
+    --survey-spinner-track: light-dark(
+      var(--survey-spinner-track-light),
+      var(--survey-spinner-track-dark)
+    );
+    --survey-spinner-head: light-dark(
+      var(--survey-spinner-head-light),
+      var(--survey-spinner-head-dark)
+    );
+    --survey-eyebrow: light-dark(var(--survey-eyebrow-light), var(--survey-eyebrow-dark));
+    --survey-close-ink: light-dark(var(--survey-close-ink-light), var(--survey-close-ink-dark));
+    --survey-summary-ink: light-dark(
+      var(--survey-summary-ink-light),
+      var(--survey-summary-ink-dark)
+    );
+    --survey-fact-ink: light-dark(var(--survey-fact-ink-light), var(--survey-fact-ink-dark));
+    --survey-fact-bg: light-dark(var(--survey-fact-bg-light), var(--survey-fact-bg-dark));
+    --survey-prose-ink: light-dark(var(--survey-prose-ink-light), var(--survey-prose-ink-dark));
+    --survey-link-ink: light-dark(var(--survey-link-ink-light), var(--survey-link-ink-dark));
+    --survey-refocus-ink: light-dark(
+      var(--survey-refocus-ink-light),
+      var(--survey-refocus-ink-dark)
+    );
+    --survey-scroll-thumb: light-dark(
+      var(--survey-scroll-thumb-light),
+      var(--survey-scroll-thumb-dark)
+    );
+    --survey-hover-bg: light-dark(var(--survey-hover-bg-light), var(--survey-hover-bg-dark));
+    --survey-hover-ink: light-dark(var(--survey-hover-ink-light), var(--survey-hover-ink-dark));
+  }
 }
 .survey-viewport {
   position: absolute;
   inset: 0;
 }
 .survey-viewport:focus-visible {
-  outline: 3px solid #b47e42;
+  outline: 3px solid var(--survey-focus);
   outline-offset: -3px;
 }
 .survey-heading {
@@ -23,8 +261,8 @@
   pointer-events: none;
   display: grid;
   gap: 7px;
-  color: #4e584b;
-  text-shadow: 0 1px #fffdf4;
+  color: var(--survey-heading);
+  text-shadow: 0 1px var(--survey-heading-shadow);
 }
 .survey-heading span {
   font-size: 9px;
@@ -41,8 +279,10 @@
   right: 26px;
   display: grid;
   gap: 2px;
-  background: #fffdf5;
-  box-shadow: 0 5px 22px #53604b12;
+  background: var(--survey-panel);
+  border: 1px solid var(--survey-panel-border);
+  box-shadow: var(--survey-shadow);
+  backdrop-filter: blur(10px);
   border-radius: 7px;
   padding: 4px;
 }
@@ -51,7 +291,7 @@
   height: 38px;
   border: 0;
   background: transparent;
-  color: #4c5848;
+  color: var(--survey-control-ink);
   font-size: 21px;
   cursor: pointer;
   border-radius: 4px;
@@ -60,11 +300,11 @@
   font-size: 12px;
 }
 .survey-tools button:hover {
-  background: #ecebdc;
+  background: var(--survey-control-hover);
 }
 .survey-tools button:focus-visible,
 .survey-inspector button:focus-visible {
-  outline: 2px solid #a8733a;
+  outline: 2px solid var(--survey-focus);
   outline-offset: 2px;
 }
 .survey-legend {
@@ -73,7 +313,7 @@
   bottom: 40px;
   display: flex;
   gap: 17px;
-  color: #66705f;
+  color: var(--survey-legend-ink);
   font-size: 10px;
   pointer-events: none;
 }
@@ -86,24 +326,25 @@
   width: 10px;
   height: 10px;
   border-radius: 2px;
+  border: 1px solid var(--survey-panel-border);
 }
 .key-building {
-  background: #e3cfad;
+  background: var(--survey-key-building);
 }
 .key-green {
-  background: #b5cc9d;
+  background: var(--survey-key-green);
 }
 .key-water {
-  background: #95c6cf;
+  background: var(--survey-key-water);
 }
 .key-sport {
-  background: #ca927b;
+  background: var(--survey-key-sport);
 }
 .survey-credit,
 .survey-gesture {
   position: absolute;
   bottom: 17px;
-  color: #8b8d7d;
+  color: var(--survey-meta-ink);
   font-size: 9px;
   letter-spacing: 0.04em;
   pointer-events: none;
@@ -121,21 +362,22 @@
   place-content: center;
   justify-items: center;
   gap: 10px;
-  background: #f0eee5eb;
-  color: #6b715e;
+  background: var(--survey-state-bg);
+  color: var(--survey-state-ink);
   font-size: 12px;
 }
 .survey-state button {
-  background: #dcd9c8;
+  background: var(--survey-state-btn-bg);
+  border: 1px solid var(--survey-panel-border);
   padding: 10px 25px;
   border-radius: 5px;
-  color: #414c40;
+  color: var(--survey-ink);
 }
 .survey-spinner {
   width: 22px;
   height: 22px;
-  border: 2px solid #dddcca;
-  border-top-color: #9a916b;
+  border: 2px solid var(--survey-spinner-track);
+  border-top-color: var(--survey-spinner-head);
   border-radius: 50%;
   animation: survey-spin 1s linear infinite;
 }
@@ -147,17 +389,18 @@
 .survey-inspector {
   position: absolute;
   right: 26px;
-  top: 28px;
+  top: 88px;
   width: 300px;
-  max-height: calc(100% - 92px);
+  max-height: calc(100% - 152px);
   display: flex;
   flex-direction: column;
   padding: 22px;
-  background: #fffdf6f5;
-  box-shadow: 0 8px 35px #59624a18;
+  background: var(--survey-inspector-bg);
+  border: 1px solid var(--survey-panel-border);
+  box-shadow: var(--survey-inspector-shadow);
   border-radius: 8px;
   backdrop-filter: blur(12px);
-  color: #414c40;
+  color: var(--survey-ink);
 }
 .survey-inspector-top {
   display: flex;
@@ -166,25 +409,27 @@
   min-height: 24px;
   font-size: 10px;
   letter-spacing: 0.07em;
-  color: #9c875f;
+  color: var(--survey-eyebrow);
 }
 .survey-inspector-top button {
   font-size: 23px;
   width: 30px;
   height: 30px;
-  color: #8e927f;
+  color: var(--survey-close-ink);
 }
-.survey-inspector h2 {
+.survey-inspector h2,
+.survey-inspector #survey-place-name {
   font-size: 25px;
   font-weight: 550;
   line-height: 1.5;
   margin: 7px 0;
   letter-spacing: 0.04em;
   outline: none;
+  color: var(--survey-title);
 }
 .survey-summary {
   font-size: 12px;
-  color: #7f8775;
+  color: var(--survey-summary-ink);
   line-height: 1.8;
 }
 .survey-facts {
@@ -193,11 +438,11 @@
   flex-wrap: wrap;
   margin: 15px 0;
   font-size: 9px;
-  color: #6e694f;
+  color: var(--survey-fact-ink);
 }
 .survey-facts span {
   padding: 5px 7px;
-  background: #efeddf;
+  background: var(--survey-fact-bg);
   border-radius: 3px;
 }
 .survey-prose {
@@ -206,8 +451,24 @@
   font-size: 12px;
   line-height: 1.95;
   overscroll-behavior: contain;
-  color: #68705f;
+  color: var(--survey-prose-ink);
   scrollbar-width: thin;
+  scrollbar-color: var(--survey-scroll-thumb) transparent;
+}
+@supports not (scrollbar-color: auto) {
+  .survey-prose {
+    scrollbar-width: auto;
+  }
+  .survey-prose::-webkit-scrollbar {
+    width: 8px;
+  }
+  .survey-prose::-webkit-scrollbar-thumb {
+    background: var(--survey-scroll-thumb);
+    border-radius: 4px;
+  }
+  .survey-prose::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 .survey-prose p + p {
   margin-top: 13px;
@@ -221,7 +482,7 @@
 .survey-prose a {
   font-size: 10px;
   text-decoration: underline;
-  color: #9b7947;
+  color: var(--survey-link-ink);
 }
 .survey-refocus {
   display: flex;
@@ -230,18 +491,54 @@
   min-height: 40px;
   margin-top: 17px;
   font-size: 11px;
-  color: #a77b42;
+  color: var(--survey-refocus-ink);
 }
 .campus-hover .maplibregl-popup-content {
-  background: #fffdf5;
-  color: #635e49;
+  background: var(--survey-hover-bg);
+  color: var(--survey-hover-ink);
+  border: 1px solid var(--survey-panel-border);
   border-radius: 4px;
-  box-shadow: 0 2px 10px #66664a18;
+  box-shadow: var(--survey-shadow);
   padding: 6px 10px;
   font: 11px system-ui;
 }
 .campus-hover .maplibregl-popup-tip {
   display: none;
+}
+.survey-mode {
+  position: absolute;
+  top: 27px;
+  right: 26px;
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--survey-panel);
+  border: 1px solid var(--survey-panel-border);
+  box-shadow: var(--survey-shadow);
+  backdrop-filter: blur(10px);
+}
+.survey-mode button {
+  min-width: 48px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 4px;
+  color: var(--survey-mode-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+.survey-mode button[aria-pressed='true'] {
+  background: var(--survey-mode-active-bg);
+  color: var(--survey-mode-active-ink);
+  font-weight: 600;
+}
+.survey-mode button:focus-visible {
+  outline: 2px solid var(--survey-focus);
+  outline-offset: 2px;
+}
+.survey-mode button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 @media (max-width: 700px) {
   .survey-heading {
@@ -275,6 +572,14 @@
   .survey-gesture {
     display: none;
   }
+  .survey-mode {
+    top: 14px;
+    right: 12px;
+  }
+  .survey-mode button {
+    min-width: 42px;
+    padding: 7px 9px;
+  }
   .survey-inspector {
     left: 12px;
     right: 60px;
@@ -284,7 +589,8 @@
     max-height: 50%;
     padding: 14px 17px;
   }
-  .survey-inspector h2 {
+  .survey-inspector h2,
+  .survey-inspector #survey-place-name {
     font-size: 21px;
     margin: 2px 0;
   }
@@ -304,11 +610,14 @@
     display: none;
   }
   .survey-inspector {
-    top: 14px;
-    max-height: calc(100% - 28px);
+    top: 64px;
+    max-height: calc(100% - 78px);
     right: 73px;
     width: 260px;
     padding: 14px;
+  }
+  .survey-mode {
+    top: 14px;
   }
   .survey-tools {
     bottom: 30px;
@@ -319,67 +628,15 @@
     animation: none;
   }
 }
-/* The daylight map inspector keeps its own ink in the site's dark theme. */
-.survey-inspector #survey-place-name {
-  color: #414c40;
-}
-.survey-mode {
-  position: absolute;
-  top: 27px;
-  right: 26px;
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 7px;
-  background: #fffdf5;
-  box-shadow: 0 5px 22px #53604b12;
-}
-.survey-mode button {
-  min-width: 48px;
-  min-height: 36px;
-  padding: 7px 12px;
-  border-radius: 4px;
-  color: #66705f;
-  font-size: 12px;
-  cursor: pointer;
-}
-.survey-mode button[aria-pressed='true'] {
-  background: #e4e9d4;
-  color: #414c40;
-  font-weight: 600;
-}
-.survey-mode button:focus-visible {
-  outline: 2px solid #a8733a;
-  outline-offset: 2px;
-}
-.survey-mode button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.survey-inspector {
-  top: 88px;
-  max-height: calc(100% - 152px);
-}
-@media (max-width: 700px) {
-  .survey-mode {
-    top: 14px;
-    right: 12px;
+@media (forced-colors: active) {
+  .survey-mode,
+  .survey-tools,
+  .survey-inspector,
+  .campus-hover .maplibregl-popup-content {
+    border: 1px solid CanvasText;
   }
-  .survey-mode button {
-    min-width: 42px;
-    padding: 7px 9px;
-  }
-  .survey-inspector {
-    top: auto;
-    max-height: 50%;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .survey-inspector {
-    top: 64px;
-    max-height: calc(100% - 78px);
-  }
-  .survey-mode {
-    top: 14px;
+  .survey-mode button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

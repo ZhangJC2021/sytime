@@ -1,3 +1,4 @@
+import MapKit
 import XCTest
 
 @testable import Sytime
@@ -103,6 +104,27 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(String(rich.characters), "政道楼")
     XCTAssertEqual(rich.runs.first?.link?.query, "id=42")
     XCTAssertEqual(AppRoute.parse(URL(string: "sytime://wiki?id=42")!), .wikiEntry(42))
+
+    let extSource = """
+      ::maintenance{type="stub"}
+
+      这里有||黑幕内容||^[行内注释]。
+
+      :::note{title="小贴士"}
+      提示内容
+      :::
+      """
+    let doc = NativeMarkdown.document(extSource)
+    XCTAssertEqual(doc.footnotes.count, 1)
+    XCTAssertEqual(doc.footnotes[0].text, "行内注释")
+    XCTAssertTrue(doc.blocks.contains {
+      if case .maintenance(let type, _) = $0.kind { return type == "stub" }
+      return false
+    })
+    XCTAssertTrue(doc.blocks.contains {
+      if case .note(let title) = $0.kind { return title == "小贴士" }
+      return false
+    })
   }
   func testMergedSupplyRetainsLocationsAndPriceRange() {
     let rows: [JSONValue] = [
@@ -114,5 +136,63 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(merged[0]["place"].string.contains("一楼"))
     XCTAssertTrue(merged[0]["place"].string.contains("二楼"))
     XCTAssertTrue(merged[0]["price_label"].string.contains("–"))
+  }
+
+  func testShopMapClustererHandlesDenseCatalogAndCoLocatedShops() {
+    var rows: [JSONValue] = []
+    rows.reserveCapacity(6000)
+    for i in 1...6000 {
+      let lat = 31.250 + Double(i % 120) * 0.001
+      let lng = 120.535 + Double((i / 120) % 50) * 0.0024
+      rows.append(
+        .object([
+          "id": .number(Double(i)),
+          "name": .string("店铺 \(i)"),
+          "type": .string("面馆"),
+          "lat": .number(lat),
+          "lng": .number(lng),
+          "campus_walk_min": .number(8),
+        ]))
+    }
+    let start = CFAbsoluteTimeGetCurrent()
+    let index = ShopMapIndex.build(from: rows, signature: "dense-6000")
+    let result = ShopMapClusterer.cluster(
+      points: index.points,
+      region: ShopMapClusterer.gusuOverviewRegion,
+      viewportSize: CGSize(width: 390, height: 700))
+    let elapsed = CFAbsoluteTimeGetCurrent() - start
+
+    XCTAssertEqual(index.points.count, 6000)
+    XCTAssertLessThan(elapsed, 1.0)
+    XCTAssertGreaterThan(result.clusters.count, 0)
+    XCTAssertLessThanOrEqual(result.clusters.count, ShopMapClusterer.maxVisibleMarkers)
+    XCTAssertGreaterThan(result.visibleShopCount, 1000)
+    XCTAssertTrue(result.clusters.contains { $0.count > 1 })
+
+    // Co-located shops inside the same mall must remain grouped and not claim splittable
+    let mallRows: [JSONValue] = (1...4).map { idx in
+      .object([
+        "id": .number(Double(idx)),
+        "name": .string("商场店 \(idx)"),
+        "lat": .number(31.3004),
+        "lng": .number(120.6226),
+      ])
+    }
+    let mallIndex = ShopMapIndex.build(from: mallRows, signature: "mall")
+    let mallRegion = MKCoordinateRegion(
+      center: mallIndex.points[0].coordinate,
+      span: MKCoordinateSpan(latitudeDelta: 0.002, longitudeDelta: 0.002))
+    let mallResult = ShopMapClusterer.cluster(
+      points: mallIndex.points, region: mallRegion, viewportSize: CGSize(width: 390, height: 700))
+    XCTAssertEqual(mallResult.clusters.count, 1)
+    XCTAssertEqual(mallResult.clusters[0].count, 4)
+    XCTAssertFalse(mallResult.clusters[0].isSplittable(currentZoom: 17.8))
+
+    // Single shop bypasses clustering
+    let singleIndex = ShopMapIndex.build(from: [mallRows[0]], signature: "single")
+    let singleResult = ShopMapClusterer.cluster(
+      points: singleIndex.points, region: mallRegion, viewportSize: CGSize(width: 390, height: 700))
+    XCTAssertEqual(singleResult.clusters.count, 1)
+    XCTAssertEqual(singleResult.clusters[0].singleShop?.shopID, 1)
   }
 }

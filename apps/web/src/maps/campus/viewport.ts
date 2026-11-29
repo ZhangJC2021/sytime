@@ -3,7 +3,14 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { campusPlaces, type Place } from './catalog';
 import { campusData, campusBounds, centers, boundaryFor } from './survey';
-import { experimentalLayers, makeStyle, overviewLayerIds, selectableLayers } from './style';
+import {
+  applyStyleTheme,
+  experimentalLayers,
+  makeStyle,
+  overviewLayerIds,
+  selectableLayers,
+  type CampusTheme,
+} from './style';
 import { overviewBoundary } from './overview';
 import type { PlanPoint } from './model';
 import { installTrackpadGestures } from './trackpad';
@@ -13,19 +20,23 @@ export type CampusMode = '2.5d' | '2d' | 'experimental';
 const overviewBearing = -22;
 const overviewPitch = 32;
 const overviewFocusZoom = 18.8;
+const streetNames = ['书院巷', '人民路', '蔚然大道'] as const;
 export type CampusViewport = Awaited<ReturnType<typeof mountCampus>>;
 export async function mountCampus(
   host: HTMLDivElement,
   onPick: (place: Place) => void,
   signal: AbortSignal,
   initialMode: CampusMode = '2.5d',
+  initialTheme: CampusTheme = 'light',
 ) {
   setWorkerUrl(workerUrl);
   const meshes = campusSurfaces();
+  let currentTheme: CampusTheme = initialTheme;
+  meshes.theme(currentTheme);
   let experimentalSurveyLoaded = initialMode === 'experimental';
   const map = new Map({
     container: host,
-    style: makeStyle({ experimentalData: experimentalSurveyLoaded }),
+    style: makeStyle({ experimentalData: experimentalSurveyLoaded, theme: currentTheme }),
     center: centers.get('daoshan'),
     zoom: 17,
     pitch: initialMode === '2d' ? 0 : initialMode === 'experimental' ? 42 : overviewPitch,
@@ -124,6 +135,7 @@ export async function mountCampus(
   });
   // Offline rasterized text is placed by MapLibre's native collision engine, not DOM chips.
   function labelImage(text: string, road = false) {
+    const dark = currentTheme === 'dark';
     const c = document.createElement('canvas'),
       ctx = c.getContext('2d')!;
     c.width = Math.ceil(text.length * (road ? 25 : 27) + 24);
@@ -132,18 +144,28 @@ export async function mountCampus(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#fffdf4';
+    ctx.strokeStyle = dark ? '#141916' : '#fffdf4';
     ctx.lineWidth = 6;
     ctx.strokeText(text, c.width / 2, 25);
-    ctx.fillStyle = road ? '#96937e' : '#465348';
+    ctx.fillStyle = dark ? (road ? '#8b998f' : '#e4ece6') : road ? '#96937e' : '#465348';
     ctx.fillText(text, c.width / 2, 25);
     return ctx.getImageData(0, 0, c.width, c.height);
   }
-  campusPlaces.forEach((p) => {
-    if (!map.hasImage('place-' + p.id)) map.addImage('place-' + p.id, labelImage(p.name));
-  });
-  for (const name of ['书院巷', '人民路', '蔚然大道'])
-    if (!map.hasImage('street-' + name)) map.addImage('street-' + name, labelImage(name, true));
+  function refreshLabels() {
+    for (const p of campusPlaces) {
+      const id = 'place-' + p.id;
+      const img = labelImage(p.name);
+      if (map.hasImage(id)) map.updateImage(id, img);
+      else map.addImage(id, img);
+    }
+    for (const name of streetNames) {
+      const id = 'street-' + name;
+      const img = labelImage(name, true);
+      if (map.hasImage(id)) map.updateImage(id, img);
+      else map.addImage(id, img);
+    }
+  }
+  refreshLabels();
   const states = (id: string | undefined, key: 'selected' | 'hover', value: boolean) => {
     if (!id || !experimentalSurveyLoaded) return;
     campusData.features.forEach((f, index) => {
@@ -214,21 +236,38 @@ export async function mountCampus(
   map.on('error', fail);
   resize.observe(host);
   const updateSelection = () => {
+    const dark = currentTheme === 'dark';
     const features = active
       ? currentMode === 'experimental'
         ? boundaryFor(active)
         : overviewBoundary(active)
       : [];
-    const base = currentMode === 'experimental' ? '#bf8d55' : '#28654c';
+    const base =
+      currentMode === 'experimental'
+        ? dark
+          ? '#d9a464'
+          : '#bf8d55'
+        : dark
+          ? '#62b879'
+          : '#28654c';
+    const edge =
+      currentMode === 'experimental' ? (dark ? '#e3b170' : '#b47e42') : dark ? '#7ed69a' : base;
     map.setPaintProperty('selected-ground', 'fill-color', base);
+    map.setPaintProperty('selected-ground', 'fill-opacity', dark ? 0.24 : 0.18);
     map.setPaintProperty('selected-edge', 'line-width', currentMode === 'experimental' ? 2 : 2.5);
-    map.setPaintProperty(
-      'selected-edge',
-      'line-color',
-      currentMode === 'experimental' ? '#b47e42' : base,
-    );
+    map.setPaintProperty('selected-edge', 'line-color', edge);
     (map.getSource('selected') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
   };
+  function theme(next: CampusTheme) {
+    if (disposed || currentTheme === next) return;
+    currentTheme = next;
+    applyStyleTheme(map, next);
+    meshes.theme(next);
+    refreshLabels();
+    updateSelection();
+    host.dataset.theme = next;
+    map.triggerRepaint();
+  }
   function mode(next: CampusMode) {
     map.stop();
     if (currentMode === 'experimental' && next !== currentMode)
@@ -291,6 +330,7 @@ export async function mountCampus(
     throw error;
   }
   host.dataset.engine = 'maplibre-survey';
+  host.dataset.theme = currentTheme;
   function destroy() {
     if (disposed) return;
     disposed = true;
@@ -301,9 +341,11 @@ export async function mountCampus(
     canvas.removeEventListener('webglcontextlost', fail, true);
     map.remove();
     delete host.dataset.engine;
+    delete host.dataset.theme;
   }
   return {
     mode,
+    theme,
     reset: () => reset(),
     zoom: (delta: number) => map.zoomTo(map.getZoom() + delta, { duration: reduced ? 0 : 260 }),
     north: () => map.easeTo({ bearing: 0, duration: reduced ? 0 : 400 }),

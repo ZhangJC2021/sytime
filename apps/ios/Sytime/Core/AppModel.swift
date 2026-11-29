@@ -17,6 +17,7 @@ final class AppModel {
   var isLoggedIn: Bool { api.token != nil }
   var isStudent: Bool { ["student", "admin", "operator"].contains(user["role"].string) }
   var isStaff: Bool { ["admin", "operator"].contains(user["role"].string) }
+  var isOperator: Bool { user["role"].string == "operator" }
   var origin: String { api.baseURL?.absoluteString ?? "" }
 
   init() {
@@ -138,6 +139,7 @@ enum AppRoute: Hashable, Identifiable {
   case dish(Int)
   case shop(Int)
   case profile(Int)
+  case account
   case announcements, inbox, settings, collections, submissions
   case submission(Int)
   case titles, tickets, about, admin

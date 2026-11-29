@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class cn.szzxai.sytime.android.campus.CampusSceneData** { *; }
+-keep class cn.szzxai.sytime.android.campus.CampusCatalog** { *; }
+-keep class cn.szzxai.sytime.android.campus.CampusPlace** { *; }

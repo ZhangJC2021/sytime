@@ -1,7 +1,7 @@
 import { roleLabels, type User } from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, endpoint, formValues, queryClient } from '../lib/api';
+import { api, endpoint, formatTime, formValues, queryClient } from '../lib/api';
 import { useSession } from '../lib/session';
 import { PersonLink } from './PersonLink';
 import { GrantTitles } from './TitleManagement';
@@ -21,7 +21,18 @@ type Account = User & {
   ban_reason: string;
   student_number?: string;
   class_name?: string;
+  created_at?: number;
+  first_login_at?: number | null;
+  last_login_at?: number | null;
 };
+function LoginTime({ value }: { value?: number | null }) {
+  if (!value) return <span className="u-muted">未登录</span>;
+  return (
+    <time className="admin-time" dateTime={new Date(value * 1000).toISOString()}>
+      {formatTime(value)}
+    </time>
+  );
+}
 export function AdminUsers() {
   const { user: actor } = useSession();
   const toast = useToast();
@@ -96,19 +107,31 @@ export function AdminUsers() {
       ) : query.error ? (
         <ErrorState error={query.error} retry={query.refetch} />
       ) : query.data?.users.length ? (
-        <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="数据表格">
+        <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="社区账号列表">
           <table className="admin-table">
             <thead>
               <tr>
-                {['账号', '展示 ID', '新生号', '班级', '角色', '状态', '管理操作'].map((h) => (
-                  <th key={h}>{h}</th>
+                {[
+                  '账号',
+                  '展示 ID',
+                  '新生号',
+                  '班级',
+                  '角色',
+                  '状态',
+                  '首次登录',
+                  '最后登录',
+                  '管理操作',
+                ].map((h) => (
+                  <th key={h} scope="col">
+                    {h}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {query.data.users.map((u) => (
                 <tr key={u.id}>
-                  <td>
+                  <td data-label="账号">
                     <PersonLink id={u.id}>
                       <strong>{u.nickname || u.username}</strong>
                     </PersonLink>
@@ -116,20 +139,30 @@ export function AdminUsers() {
                       @{u.username} · #{u.id}
                     </small>
                   </td>
-                  <td>{u.display_id}</td>
-                  <td>{u.auth_source === 'sso' ? u.student_number || '未提供' : '—'}</td>
-                  <td>{u.auth_source === 'sso' ? u.class_name || '未提供' : '—'}</td>
-                  <td>
+                  <td data-label="展示 ID">{u.display_id}</td>
+                  <td data-label="新生号">
+                    {u.auth_source === 'sso' ? u.student_number || '未提供' : '—'}
+                  </td>
+                  <td data-label="班级">
+                    {u.auth_source === 'sso' ? u.class_name || '未提供' : '—'}
+                  </td>
+                  <td data-label="角色">
                     <RoleTag role={u.role} />
                   </td>
-                  <td>
+                  <td data-label="状态">
                     <span
                       className={`review-status review-status--${u.status === 'active' ? 'approved' : 'rejected'}`}
                     >
                       {u.status === 'active' ? '正常' : '已封禁'}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="首次登录">
+                    <LoginTime value={u.first_login_at} />
+                  </td>
+                  <td data-label="最后登录">
+                    <LoginTime value={u.last_login_at} />
+                  </td>
+                  <td data-label="管理操作">
                     {editable(u) ? (
                       <div className="admin-user-actions">
                         <button

@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 import { FieldCounter } from '../components/FormFields';
 import { PasswordField } from '../components/FormFields';
 import type { ReactNode, ComponentProps } from 'react';
@@ -53,31 +54,31 @@ export function SettingsLayout({
         <nav className="side-nav" aria-label="设置" id="settingsNav" {...bind['settingsNav']}>
           <SiteLink className="side-nav__item" href="#security" data-panel="security">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-lock"></use>
+              <use href={iconHref('lock')}></use>
             </svg>
             {'账号安全'}
           </SiteLink>
           <SiteLink className="side-nav__item" href="#site" data-panel="site">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-settings"></use>
+              <use href={iconHref('settings')}></use>
             </svg>
             {'网站设置'}
           </SiteLink>
           <SiteLink className="side-nav__item" href="#tickets" data-panel="tickets">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-clipboard"></use>
+              <use href={iconHref('clipboard')}></use>
             </svg>
             {'工单'}
           </SiteLink>
           <SiteLink className="side-nav__item" href="#messages" data-panel="messages">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-bell"></use>
+              <use href={iconHref('bell')}></use>
             </svg>
             {'消息通知'}
           </SiteLink>
           <button type="button" className="side-nav__item" data-logout="">
             <svg className="icon" aria-hidden="true">
-              <use href="/img/icons.svg#i-logout"></use>
+              <use href={iconHref('logout')}></use>
             </svg>
             {'退出登录 '}
           </button>

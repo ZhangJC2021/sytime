@@ -335,7 +335,7 @@ try {
         check(
           'complete independent operation notice',
           (await landing.page.locator('.site-footer__identity > p').innerText()) ===
-            '本站系学生自主运营的校园资讯聚合平台，与江苏省苏州中学官方无隶属关系。“苏州中学”名称、校徽及相关标识的知识产权均归原权利主体所有。所载信息仅供参考，不代表校方立场，权威资讯及具体事宜请以学校官方发布渠道为准。如有疑问或勘误，请致信 baimoqilin@gmail.com，我们将于核实后及时妥善处理。',
+            '本站系学生自主运营的校园资讯聚合平台，在校团委及社盟的指导监督下开展内容运营。“苏州中学”名称、校徽及相关标识的知识产权均归原权利主体所有。所载信息仅供参考，不代表校方立场，权威资讯及具体事宜请以学校官方发布渠道为准。如有疑问或勘误，请致信 baimoqilin@gmail.com，我们将于核实后及时妥善处理。',
         );
         check(
           'footer correction email link',

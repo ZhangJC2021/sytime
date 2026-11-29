@@ -74,6 +74,15 @@ export function navigationFor(
 
 /** Router lifecycle handles history navigation as well as links, after navigation guards. */
 export function installNavigation(router: AnyRouter) {
+  router.startViewTransition = (commit) => {
+    const animate = router.shouldViewTransition;
+    router.shouldViewTransition = undefined;
+    if (!animate || !document.startViewTransition) return commit();
+    const transition = document.startViewTransition(commit);
+    // Rapid navigation can skip an animation while its DOM update still succeeds.
+    void transition.ready.catch(() => {});
+    return transition.updateCallbackDone;
+  };
   router.subscribe('onBeforeLoad', ({ fromLocation: from, toLocation: to, pathChanged }) => {
     // Cold visits need a placeholder; subsequent navigation retains the committed page.
     router.options.defaultPendingMs = from ? Infinity : 0;
@@ -202,6 +211,14 @@ export async function preloadPage(name: string, search: Record<string, unknown>)
     requests.push([`/api/shops/${search.id}`, true], ['/api/shops/meta', true]);
   } else if (name === 'ticket' && /^[1-9]\d*$/.test(String(search.id))) {
     requests.push([`/api/tickets/${search.id}`, true]);
+  } else if (name === 'wiki') {
+    requests.push(['/api/wiki', false]);
+    if (/^[1-9]\d*$/.test(String(search.id)))
+      requests.push([`/api/wiki/entries/${search.id}`, false]);
+  } else if (name === 'wiki-edit') {
+    requests.push(['/api/wiki', false]);
+    if (/^[1-9]\d*$/.test(String(search.id)))
+      requests.push([`/api/wiki/entries/${search.id}`, false]);
   } else if (name === 'announcements') requests.push(['/api/announcements', false]);
   // Query errors remain available to each page's existing retry and error UI.
   await Promise.all(

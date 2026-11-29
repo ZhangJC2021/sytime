@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 import type { ReactNode, ComponentProps } from 'react';
 export function UserLayout({
   slots = {},
@@ -62,7 +63,7 @@ export function UserLayout({
       >
         <SiteLink className="side-nav__item" href="#home" data-panel="home">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-home"></use>
+            <use href={iconHref('home')}></use>
           </svg>
           {'主页'}
         </SiteLink>
@@ -75,13 +76,13 @@ export function UserLayout({
           {...bind['favoritesNav']}
         >
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-star"></use>
+            <use href={iconHref('star')}></use>
           </svg>
           {'收藏'}
         </SiteLink>
         <SiteLink className="side-nav__item" href="#titles" data-panel="titles" id="titlesNav">
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-award"></use>
+            <use href={iconHref('award')}></use>
           </svg>
           {'头衔'}
         </SiteLink>
@@ -94,7 +95,7 @@ export function UserLayout({
           {...bind['manageNav']}
         >
           <svg className="icon" aria-hidden="true">
-            <use href="/img/icons.svg#i-shield"></use>
+            <use href={iconHref('shield')}></use>
           </svg>
           {'管理'}
         </SiteLink>

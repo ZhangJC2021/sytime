@@ -32,7 +32,7 @@ function migrate(db) {
       name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS wiki_entries (
-      id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL REFERENCES wiki_folders(id),
+      id INTEGER PRIMARY KEY, folder_id INTEGER REFERENCES wiki_folders(id),
       position INTEGER NOT NULL DEFAULT 0, current_revision_id INTEGER,
       manual_locked INTEGER NOT NULL DEFAULT 0, lock_reason TEXT NOT NULL DEFAULT '',
       deleted_at INTEGER
@@ -54,6 +54,34 @@ function migrate(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS wiki_pending_edit ON moderation_requests(subject_key)
       WHERE kind='wiki_edit' AND status='pending';
   `);
+  const existingEntries = query(
+    db,
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='wiki_entries'",
+  ).get();
+  if (existingEntries && /folder_id\s+INTEGER\s+NOT\s+NULL/i.test(existingEntries.sql)) {
+    const fk = db.$client.pragma('foreign_keys', { simple: true });
+    if (fk) db.$client.pragma('foreign_keys = OFF');
+    try {
+      db.$client
+        .transaction(() => {
+          db.$client.exec(`
+            CREATE TABLE wiki_entries_root (
+              id INTEGER PRIMARY KEY, folder_id INTEGER REFERENCES wiki_folders(id),
+              position INTEGER NOT NULL DEFAULT 0, current_revision_id INTEGER,
+              manual_locked INTEGER NOT NULL DEFAULT 0, lock_reason TEXT NOT NULL DEFAULT '',
+              deleted_at INTEGER
+            );
+            INSERT INTO wiki_entries_root SELECT * FROM wiki_entries;
+            DROP TABLE wiki_entries;
+            ALTER TABLE wiki_entries_root RENAME TO wiki_entries;
+            CREATE INDEX IF NOT EXISTS wiki_entries_folder ON wiki_entries(folder_id,position,id);
+          `);
+        })
+        .immediate();
+    } finally {
+      if (fk) db.$client.pragma('foreign_keys = ON');
+    }
+  }
 }
 const normalize = (s) => s.normalize('NFKC').trim().toLocaleLowerCase();
 function folder(db, id) {
@@ -63,7 +91,12 @@ function folder(db, id) {
   if (!row) throw error(422, '归属文件夹不存在，请刷新目录');
   return row;
 }
+function optionalFolder(db, id) {
+  if (id === null || id === undefined || id === '') return null;
+  return folder(db, id).id;
+}
 function folderPath(db, id) {
+  if (id == null) return [];
   const row = folder(db, id);
   return row.parent_id ? [folder(db, row.parent_id), row] : [row];
 }
@@ -127,7 +160,7 @@ function validate(db, user, value, target) {
   const summary = text(value.summary, '编辑摘要', 500, !target);
   if (target && value.base_revision_id !== target.current_revision_id)
     throw error(409, '公开版本已变化，请对照最新内容合并草稿');
-  const folder_id = folder(db, value.folder_id).id;
+  const folder_id = optionalFolder(db, value.folder_id);
   const array = (value, label, max, length) => {
     if (!Array.isArray(value) || value.length > max) throw error(422, `${label}数量过多或格式无效`);
     return [...new Set(value.map((v) => text(v, label, length)))];
@@ -157,9 +190,12 @@ function validate(db, user, value, target) {
     images,
     summary: summary || '创建词条',
     folder_id,
-    folder_path: folderPath(db, folder_id)
-      .map((f) => f.name)
-      .join(' / '),
+    folder_path:
+      folder_id == null
+        ? '根目录'
+        : folderPath(db, folder_id)
+            .map((f) => f.name)
+            .join(' / '),
     ...(target
       ? {
           entry_id: target.id,
@@ -170,22 +206,22 @@ function validate(db, user, value, target) {
   };
 }
 function publish(db, request, payload, actor) {
-  folder(db, payload.folder_id);
+  const folderId = optionalFolder(db, payload.folder_id);
   conflict(db, [payload.title, ...payload.aliases], payload.entry_id || null, request.id);
   let id = payload.entry_id;
   if (request.kind === 'wiki_edit') {
     const target = entry(db, id);
-    if (target.manual_locked) throw error(409, '词条已手动锁定，请先解除手动锁定或拒绝申请');
+    if (target.manual_locked && !(actor?.role === 'operator' && request.id == null))
+      throw error(409, '词条已手动锁定，请先解除手动锁定或拒绝申请');
     if (target.current_revision_id !== payload.base_revision_id)
       throw error(409, '公开版本已变化，请拒绝旧申请并重新提交');
   } else {
     id = Number(
-      query(db, 'INSERT INTO wiki_entries(folder_id) VALUES(?)').run(payload.folder_id)
-        .lastInsertRowid,
+      query(db, 'INSERT INTO wiki_entries(folder_id) VALUES(?)').run(folderId).lastInsertRowid,
     );
   }
   appendRevision(db, id, payload, request.user_id, actor.id);
-  query(db, 'UPDATE wiki_entries SET folder_id=? WHERE id=?').run(payload.folder_id, id);
+  query(db, 'UPDATE wiki_entries SET folder_id=? WHERE id=?').run(folderId, id);
   return id;
 }
 function appendRevision(db, id, payload, userId, reviewerId) {
@@ -238,6 +274,7 @@ function invalidate(db, id, actorId) {
 module.exports = {
   migrate,
   folder,
+  optionalFolder,
   folderPath,
   entry,
   list,

@@ -728,6 +728,10 @@
   color: var(--ink);
 }
 
+.review-card a {
+  color: var(--primary-ink);
+}
+
 .review-person-card__name-row strong {
   font-size: var(--fs-md);
   font-weight: 650;

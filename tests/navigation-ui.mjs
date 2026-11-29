@@ -66,7 +66,8 @@ try {
       check(await panel.locator('[aria-current="page"]').innerText() === '首页', 'active section is indicated');
       check(await panel.locator('.mobile-nav__link').first().evaluate(el => getComputedStyle(el).fontSize) === '24px', 'reference link typography');
       check(await panel.locator('.mobile-nav__link').nth(1).evaluate(el => getComputedStyle(el).transitionDelay) === '0.15s', 'links have staggered entrance');
-      const lastLink = panel.getByRole('link', { name: '登录', exact: true });
+      check(await panel.locator('.mobile-nav__account-link').allTextContents().then(items => items.map(s => s.trim()).join('|')) === '登录|下载 App', 'guest mobile menu lists Download App below Login');
+      const lastLink = panel.getByRole('link', { name: '下载 App', exact: true });
       await lastLink.focus();
       await page.keyboard.press('Tab');
       check(await page.locator('#siteHeader .brand').evaluate(el => el === document.activeElement), 'tab wraps within header and menu');
@@ -177,7 +178,7 @@ try {
     await page.waitForURL('**/recipe.html');
     await direction(page, 'back');
     await page.locator('.site-footer a[href="/map.html"]').click();
-    await page.waitForFunction(() => document.body.dataset.guideReady === 'true');
+    await page.waitForFunction(() => document.body.dataset.campusReady === 'true');
     await direction(page, 'back');
     check(await page.locator('#siteFooter').isHidden(), 'map retains its full-height shell');
     if (width < 900) {
@@ -205,6 +206,9 @@ try {
     check(await navigation.getByRole('link', { name: '关于我们', exact: true }).count() === 0, 'About is absent from primary navigation');
     check(await navigation.getByRole('link', { name: '更新公告', exact: true }).count() === 0, 'announcements are absent from primary navigation');
     if (mobile) await page.keyboard.press('Escape');
+    check(await page.locator('.site-footer .footer-project').innerText().then(s => s.trim()) === '下载 App', 'footer badge links to Download App');
+    check(await page.locator('.site-footer .footer-project').getAttribute('href') === '/download.html', 'footer badge targets download page');
+    if (!mobile) check(await navigation.getByRole('link', { name: '下载 App', exact: true }).count() === 0, 'desktop top navigation omits Download App');
     await page.locator('.site-footer a[href="/about.html"]').last().click();
     await page.waitForURL('**/about.html');
     await page.getByRole('heading', { level: 1, name: '关于我们' }).waitFor();
@@ -234,6 +238,8 @@ try {
   check(await accountPanel.getByRole('link', { name: '管理后台', exact: true }).isVisible(), 'admin account retains privileged entry');
   check(await accountPanel.getByRole('link', { name: '消息箱', exact: true }).count() === 1, 'signed in menu includes messages');
   check(await accountPanel.getByRole('link', { name: '注册', exact: true }).count() === 0, 'signed in menu omits guest registration');
+  const signedAccountLabels = await accountPanel.locator('.mobile-nav__account-link').allTextContents().then(items => items.map(s => s.trim()));
+  check(signedAccountLabels.at(-2) === '下载 App' && signedAccountLabels.at(-1) === '退出登录', 'signed in mobile menu places Download App directly above Sign Out');
   check(await accountPanel.evaluate(el => el.scrollHeight > el.clientHeight), 'short viewport menu scrolls for account entries');
   await accountPanel.getByRole('link', { name: '设置', exact: true }).click();
   await page.waitForURL('**/settings.html');

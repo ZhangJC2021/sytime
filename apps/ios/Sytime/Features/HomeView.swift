@@ -21,7 +21,7 @@ struct HomeView: View {
                 selection = .campus
               } label: {
                 Label("走进苏中", systemImage: "arrow.up.right")
-              }.buttonStyle(.glassProminent)
+              }.sytimeProminentButtonStyle()
             }.padding(.vertical, 28)
             Spacer(minLength: 0)
             if let image = UIImage(named: "FanZhongyan.png") {
@@ -38,9 +38,9 @@ struct HomeView: View {
           shortcut("三元坊必吃榜", subtitle: "同学们推荐的周边小店", icon: "storefront", color: .teal) {
             selection = .shops
           }
-          NavigationLink(value: AppRoute.wiki("")) {
-            tile("校园 Wiki", subtitle: "由同学共写的校园百科", icon: "books.vertical", color: .brown)
-          }.buttonStyle(.plain)
+          shortcut("校园 Wiki", subtitle: "由同学共写的校园百科", icon: "book.pages", color: .brown) {
+            selection = .wiki
+          }
           NavigationLink(value: AppRoute.announcements) {
             tile("更新公告", subtitle: "校园生活的新消息", icon: "megaphone", color: .indigo)
           }.buttonStyle(.plain)

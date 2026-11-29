@@ -1,9 +1,18 @@
 import react from '@vitejs/plugin-react';
+import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
+
+const iconsVersion = crypto
+  .createHash('sha256')
+  .update(readFileSync(fileURLToPath(new URL('./public/img/icons.svg', import.meta.url))))
+  .digest('hex')
+  .slice(0, 10);
 
 const brotliAsync = promisify(zlib.brotliCompress);
 const gzipAsync = promisify(zlib.gzip);
@@ -68,6 +77,9 @@ function precompressAssets(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __ICONS_VERSION__: JSON.stringify(iconsVersion),
+  },
   plugins: [react(), precompressAssets()],
   server: {
     proxy: {

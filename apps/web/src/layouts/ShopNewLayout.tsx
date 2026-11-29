@@ -1,4 +1,5 @@
 import { SiteLink } from '../components/SiteLink';
+import { iconHref } from '../components/ui';
 import { FieldCounter } from '../components/FormFields';
 import type { ReactNode, ComponentProps } from 'react';
 export function ShopNewLayout({
@@ -47,7 +48,7 @@ export function ShopNewLayout({
     <main id="main" className="main container container--form">
       <SiteLink className="back-link" href="shops.html">
         <svg className="icon icon--sm" aria-hidden="true">
-          <use href="/img/icons.svg#i-arrow-left"></use>
+          <use href={iconHref('arrow-left')}></use>
         </svg>
         {'返回必吃榜'}
       </SiteLink>

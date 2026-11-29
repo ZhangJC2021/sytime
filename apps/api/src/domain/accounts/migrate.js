@@ -13,6 +13,10 @@ module.exports = function migrateAccounts(db) {
     if (!columns.includes(column)) db.$client.exec(`ALTER TABLE users ADD COLUMN ${column} TEXT`);
   if (!columns.includes('sso_profile_synced_at'))
     db.$client.exec('ALTER TABLE users ADD COLUMN sso_profile_synced_at INTEGER');
+  if (!columns.includes('first_login_at'))
+    db.$client.exec('ALTER TABLE users ADD COLUMN first_login_at INTEGER');
+  if (!columns.includes('last_login_at'))
+    db.$client.exec('ALTER TABLE users ADD COLUMN last_login_at INTEGER');
   db.$client.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS users_sso_subject ON users(sso_issuer,sso_subject)',
   );
@@ -153,6 +157,39 @@ module.exports = function migrateAccounts(db) {
         "UPDATE tickets SET visibility=CASE visibility WHEN 'developer' THEN 'operator' WHEN 'super_admin' THEN 'operator' ELSE 'admin' END",
       ).run();
       query(db, "INSERT INTO account_migrations VALUES('accounts-v2',unixepoch())").run();
+    }
+    if (
+      !query(db, "SELECT key FROM account_migrations WHERE key='user-login-timestamps-v1'").get()
+    ) {
+      db.$client.exec(`
+        UPDATE users
+        SET
+          first_login_at = COALESCE(
+            first_login_at,
+            (
+              SELECT MIN(ts) FROM (
+                SELECT created_at AS ts FROM account_audit WHERE actor_id = users.id AND action = 'session.created'
+                UNION ALL
+                SELECT created_at AS ts FROM account_sessions WHERE user_id = users.id
+              )
+            )
+          ),
+          last_login_at = COALESCE(
+            last_login_at,
+            (
+              SELECT MAX(ts) FROM (
+                SELECT created_at AS ts FROM account_audit WHERE actor_id = users.id AND action = 'session.created'
+                UNION ALL
+                SELECT created_at AS ts FROM account_sessions WHERE user_id = users.id
+              )
+            )
+          )
+        WHERE first_login_at IS NULL OR last_login_at IS NULL;
+      `);
+      query(
+        db,
+        "INSERT INTO account_migrations VALUES('user-login-timestamps-v1',unixepoch())",
+      ).run();
     }
     // These capabilities no longer exist; never import their grants or old invitations.
     db.$client.exec(

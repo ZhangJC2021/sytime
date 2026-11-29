@@ -363,3 +363,221 @@ test('Wiki concurrent edits, stale drafts, invalid folders and banned authors', 
     false,
   );
 });
+
+test('Wiki root-level entries support creation, ordering, and moving', async (t) => {
+  const f = await setup(t);
+  const folderEntryId = await f.published();
+  const rootReq = await f.submit({
+    title: '欢迎来到苏州中学',
+    aliases: ['首页导览'],
+    markdown: '欢迎阅读校园 Wiki。',
+    folder_id: null,
+  });
+  assert.equal(rootReq.status, 202, JSON.stringify(rootReq.data));
+  const detail = await f.api(`/api/admin/reviews/${rootReq.data.id}`, { token: f.admin.token });
+  assert.equal(detail.data.request.payload.folder_path, '根目录');
+  const approved = await f.decide(f.admin, rootReq.data.id);
+  assert.equal(approved.status, 200);
+  const rootId = approved.data.published_id;
+  const readRoot = await f.api(`/api/wiki/entries/${rootId}`);
+  assert.equal(readRoot.data.entry.folder_id, null);
+  assert.deepEqual(readRoot.data.entry.path, []);
+  assert.equal(readRoot.data.previous, null);
+  assert.equal(readRoot.data.next?.id, folderEntryId);
+  const moved = await f.call(
+    `/api/admin/wiki/entries/${folderEntryId}`,
+    f.admin.token,
+    { folder_id: null, position: 1 },
+    'PUT',
+  );
+  assert.equal(moved.status, 200);
+  assert.equal((await f.api(`/api/wiki/entries/${folderEntryId}`)).data.entry.folder_id, null);
+  assert.equal(
+    (
+      await f.submit({
+        title: '无效目录词条',
+        markdown: '正文',
+        folder_id: 999999,
+      })
+    ).status,
+    422,
+  );
+});
+
+test('Wiki batch submission creates and edits atomically and rolls back on conflict', async (t) => {
+  const f = await setup(t);
+  const existingId = await f.published();
+  const current = (await f.api(`/api/wiki/entries/${existingId}`)).data.entry;
+  // Atomic rollback: second item has conflicting title, so first edit must not be persisted.
+  const badBatch = await f.call('/api/wiki/submissions/batch', f.author.token, {
+    summary: '批量更新',
+    changes: [
+      {
+        kind: 'wiki_edit',
+        entry_id: existingId,
+        title: current.title,
+        aliases: current.aliases,
+        markdown: '## 借书\n已更新。',
+        folder_id: current.folder_id,
+        sources: [],
+        images: [],
+        base_revision_id: current.current_revision_id,
+      },
+      {
+        kind: 'wiki_create',
+        title: current.title,
+        aliases: [],
+        markdown: '冲突词条',
+        folder_id: null,
+        sources: [],
+        images: [],
+      },
+    ],
+  });
+  assert.equal(badBatch.status, 409);
+  assert.equal((await f.api(`/api/wiki/entries/${existingId}`)).data.entry.auto_locked, false);
+
+  // Successful batch: edit existing entry + create root entry together with shared summary.
+  const okBatch = await f.call('/api/wiki/submissions/batch', f.author.token, {
+    summary: '同步完善图书馆指南与新建导览',
+    changes: [
+      {
+        kind: 'wiki_edit',
+        entry_id: existingId,
+        title: current.title,
+        aliases: current.aliases,
+        markdown: '## 借书\n已更新正文。',
+        folder_id: current.folder_id,
+        sources: [],
+        images: [],
+        base_revision_id: current.current_revision_id,
+      },
+      {
+        kind: 'wiki_create',
+        title: '新建校园导览',
+        aliases: ['导览'],
+        markdown: '## 导览\n欢迎光临。',
+        folder_id: null,
+        sources: [],
+        images: [],
+      },
+    ],
+  });
+  assert.equal(okBatch.status, 202, JSON.stringify(okBatch.data));
+  assert.equal(okBatch.data.count, 2);
+  assert.equal((await f.api(`/api/wiki/entries/${existingId}`)).data.entry.auto_locked, true);
+  for (const sub of okBatch.data.submissions) {
+    assert.equal((await f.decide(f.admin, sub.id)).status, 200);
+  }
+  const all = (await f.api('/api/wiki')).data.entries;
+  assert.equal(all.length, 2);
+  assert.ok(all.some((e) => e.title === '新建校园导览' && e.folder_id === null));
+});
+
+test('Wiki operator publishes creations, edits, and batches directly without moderation', async (t) => {
+  const f = await setup(t);
+  const operator = await f.account('wiki_operator', 'operator');
+  // Direct single creation
+  const created = await f.call('/api/wiki/entries', operator.token, {
+    title: '运营直发词条',
+    aliases: ['直发'],
+    markdown: '## 正文\n直接发布内容。',
+    folder_id: null,
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.published, true);
+  const entryId = created.data.entry_id;
+  assert.equal((await f.api(`/api/wiki/entries/${entryId}`)).data.entry.title, '运营直发词条');
+  assert.equal(
+    query(f.db, "SELECT count(*) n FROM moderation_requests WHERE kind LIKE 'wiki_%'").get().n,
+    0,
+  );
+
+  // Manual lock does not block operator direct edit
+  assert.equal(
+    (
+      await f.call(
+        `/api/admin/wiki/entries/${entryId}`,
+        operator.token,
+        { manual_locked: true, lock_reason: '仅运营者维护' },
+        'PUT',
+      )
+    ).status,
+    200,
+  );
+  const current = (await f.api(`/api/wiki/entries/${entryId}`)).data.entry;
+  const batch = await f.call('/api/wiki/submissions/batch', operator.token, {
+    summary: '运营直接修订与新增',
+    changes: [
+      {
+        kind: 'wiki_edit',
+        entry_id: entryId,
+        title: current.title,
+        aliases: current.aliases,
+        markdown: '## 正文\n运营者已直接更新。',
+        folder_id: current.folder_id,
+        sources: [],
+        images: [],
+        base_revision_id: current.current_revision_id,
+      },
+      {
+        kind: 'wiki_create',
+        title: '运营批量新增词条',
+        aliases: [],
+        markdown: '## 正文\n批量直发。',
+        folder_id: f.top,
+        sources: [],
+        images: [],
+      },
+    ],
+  });
+  assert.equal(batch.status, 200, JSON.stringify(batch.data));
+  assert.equal(batch.data.published, true);
+  assert.equal(batch.data.count, 2);
+  assert.equal(
+    (await f.api(`/api/wiki/entries/${entryId}`)).data.entry.markdown,
+    '## 正文\n运营者已直接更新。',
+  );
+  assert.equal(
+    query(f.db, "SELECT count(*) n FROM moderation_requests WHERE kind LIKE 'wiki_%'").get().n,
+    0,
+  );
+
+  // Admin still goes through moderation
+  const adminCreate = await f.call('/api/wiki/entries', f.admin.token, {
+    title: '管理员待审词条',
+    markdown: '需要审核。',
+    folder_id: null,
+  });
+  assert.equal(adminCreate.status, 202);
+});
+
+test('Wiki directory resolves home_entry_id preferring 欢迎来到苏州中学 then first root entry', async (t) => {
+  const f = await setup(t);
+  const operator = await f.account('wiki_home_op', 'operator');
+  assert.equal((await f.api('/api/wiki')).data.home_entry_id, null);
+
+  // Entry inside a folder does not become home_entry_id
+  await f.call('/api/wiki/entries', operator.token, {
+    title: '分区内词条',
+    markdown: '内容',
+    folder_id: f.top,
+  });
+  assert.equal((await f.api('/api/wiki')).data.home_entry_id, null);
+
+  // Root entry becomes fallback home_entry_id
+  const firstRoot = await f.call('/api/wiki/entries', operator.token, {
+    title: '根目录入门',
+    markdown: '内容',
+    folder_id: null,
+  });
+  assert.equal((await f.api('/api/wiki')).data.home_entry_id, firstRoot.data.entry_id);
+
+  // 欢迎来到苏州中学 takes priority as home_entry_id
+  const welcome = await f.call('/api/wiki/entries', operator.token, {
+    title: '欢迎来到苏州中学',
+    markdown: '欢迎页内容',
+    folder_id: null,
+  });
+  assert.equal((await f.api('/api/wiki')).data.home_entry_id, welcome.data.entry_id);
+});
