@@ -2,9 +2,13 @@ name: Android Build
 
 on:
   push:
-    branches: [main]
+    paths: ['apps/android/**', '.github/workflows/android-build.yml']
   pull_request:
-    branches: [main]
+    paths: ['apps/android/**', '.github/workflows/android-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
