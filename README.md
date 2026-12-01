@@ -1,6 +1,5 @@
 <div align="center">
 
-  <!-- 请在此处替换您的 Banner 图片路径 -->
   <img src="./docs/assets/banner.svg" alt="拾光酥糕" width="100%" />
 
   <br />
@@ -23,7 +22,6 @@
   </p>
 
   <p>
-    <!--<a href="https://your-website-url.com">🌐 在线访问</a> · -->
     <a href="https://github.com/szzxai/sytime/issues">💬 问题反馈</a>
   </p>
 
@@ -38,7 +36,7 @@
 
 我们欢迎任何形式的贡献与建议。如果你在使用过程中遇到问题，或对新功能有任何想法，欢迎提交 [Issue](https://github.com/szzxai/sytime/issues) 或直接发起 [Pull Request](https://github.com/szzxai/sytime/pulls)。
 
-参与开发请阅读[架构与运行说明](./docs/architecture.md)及[公开仓库准备](./docs/public-release.md)。源码不包含运行站点的账号、学生资料或上传内容；安全问题请按[安全反馈说明](./SECURITY.md)私下联系。
+源码不包含运行站点的账号、学生资料或上传内容；安全问题请按[安全反馈说明](./docs/security.md)私下联系。
 
 生产环境、NAT 反代及可信代理配置见[部署说明](./docs/deployment.md)。
 
