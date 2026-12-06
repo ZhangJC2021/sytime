@@ -15,7 +15,7 @@ final class AppModel {
   var pendingRoute: AppRoute?
   private let monitor = NWPathMonitor()
   var isLoggedIn: Bool { api.token != nil }
-  var isStudent: Bool { ["student", "admin", "operator"].contains(user["role"].string) }
+  var isStudent: Bool { ["student", "teacher", "admin", "operator"].contains(user["role"].string) }
   var isStaff: Bool { ["admin", "operator"].contains(user["role"].string) }
   var isOperator: Bool { user["role"].string == "operator" }
   var origin: String { api.baseURL?.absoluteString ?? "" }

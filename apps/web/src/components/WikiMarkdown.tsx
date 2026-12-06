@@ -461,7 +461,7 @@ function extensions(source: string) {
     .replace(
       /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
       (_all, id: string, label?: string) =>
-        `[${label || id}](/wiki.html?${/^\d+$/.test(id) ? 'id' : 'q'}=${encodeURIComponent(id)})`,
+        `[${label || id}](/wiki?${/^\d+$/.test(id) ? 'id' : 'q'}=${encodeURIComponent(id)})`,
     );
 }
 
@@ -663,7 +663,7 @@ export const WikiMarkdown = memo(function WikiMarkdown({ source }: { source: str
                 >
                   {children}
                 </a>
-              ) : href?.startsWith('/wiki.html') ? (
+              ) : href?.startsWith('/wiki') ? (
                 <SiteLink
                   {...props}
                   href={href}

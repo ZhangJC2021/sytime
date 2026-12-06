@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { syncAppIcon } from './sync-app-icon.mjs';
 import { exportCampusScene } from './sync-campus-scene.mjs';
 import { campusPlaces, campusSources } from '../../web/src/maps/campus/catalog.ts';
-import { campusBounds, centers } from '../../web/src/maps/campus/survey.ts';
-import { overviewBoundary } from '../../web/src/maps/campus/overview.ts';
+import { campusBounds } from '../../web/src/maps/campus/survey.ts';
+import { overviewBoundary, overviewCenters } from '../../web/src/maps/campus/overview.ts';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const output = path.join(root, 'apps/ios/Sytime/Resources');
 const mapOnly = process.argv.includes('--map-only');
@@ -29,7 +29,7 @@ const nativePlaces = campusPlaces.map((p) => {
   const height = ys.length ? Math.max(...ys) - Math.min(...ys) : 30;
   const [x, y] = xs.length
     ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
-    : project(centers.get(p.id));
+    : project(overviewCenters.get(p.id));
   return { ...p, icon: p.category, x, y, size: Math.max(size, 24), height: Math.max(height, 20) };
 });
 await fs.writeFile(

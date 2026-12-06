@@ -1,4 +1,5 @@
 const { query } = require('../../../../../packages/db/src/client.ts');
+const { stripMarkdown } = require('../../../../../packages/shared/src/index.ts');
 
 const TICKET_STATUSES = ['pending', 'in_progress', 'resolved', 'closed'];
 const TICKET_CATEGORIES = ['bug', 'feature', 'account', 'content', 'other'];
@@ -86,9 +87,13 @@ function migrate(db) {
 }
 
 function displayName(user, fallbackUsername = '') {
-  if (user?.nickname && String(user.nickname).trim()) return String(user.nickname).trim();
+  if (user?.auth_source === 'sso' || (user?.real_name && String(user.real_name).trim())) {
+    const real = String(user.real_name || '').trim();
+    if (real) return real;
+  }
   if (user?.username && String(user.username).trim()) return String(user.username).trim();
-  return fallbackUsername || '未知用户';
+  if (user?.nickname && String(user.nickname).trim()) return String(user.nickname).trim();
+  return fallbackUsername || (user?.id ? `UID ${user.id}` : '未知用户');
 }
 
 function loadUsersMap(db, ids, includeStudentMeta = false) {
@@ -98,15 +103,18 @@ function loadUsersMap(db, ids, includeStudentMeta = false) {
   const placeholders = unique.map(() => '?').join(',');
   const rows = query(
     db,
-    `SELECT id, username, nickname, display_id, avatar_url, role, show_role, status, student_number, class_name
+    `SELECT id,
+            CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source,
+            real_name, username, nickname, avatar_url, role, show_role, status, student_number, class_name
      FROM users WHERE id IN (${placeholders})`,
   ).all(...unique);
   for (const row of rows) {
     const entry = {
       id: row.id,
-      username: row.username || '',
+      auth_source: row.auth_source || 'local',
+      real_name: row.real_name || '',
+      username: row.username || null,
       nickname: row.nickname || '',
-      display_id: row.display_id || '',
       avatar_url: row.avatar_url || '',
       role: row.role || 'user',
       show_role: row.show_role ?? 1,
@@ -128,7 +136,9 @@ function loadAssigneesMap(db, ticketIds) {
   const placeholders = unique.map(() => '?').join(',');
   const rows = query(
     db,
-    `SELECT a.ticket_id, a.assigned_at, u.id, u.username, u.nickname, u.avatar_url, u.role, u.show_role
+    `SELECT a.ticket_id, a.assigned_at, u.id,
+            CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source,
+            u.real_name, u.username, u.nickname, u.avatar_url, u.role, u.show_role
      FROM ticket_assignees a
      JOIN users u ON u.id = a.user_id
      WHERE a.ticket_id IN (${placeholders})
@@ -138,7 +148,9 @@ function loadAssigneesMap(db, ticketIds) {
     const list = map.get(row.ticket_id) || [];
     list.push({
       id: row.id,
-      username: row.username || '',
+      auth_source: row.auth_source || 'local',
+      real_name: row.real_name || '',
+      username: row.username || null,
       nickname: row.nickname || '',
       avatar_url: row.avatar_url || '',
       role: row.role || 'admin',
@@ -176,7 +188,9 @@ function loadMessageStatsMap(db, ticketIds, includeNotes = false) {
   }
   const latestRows = query(
     db,
-    `SELECT m.ticket_id, m.user_id, m.username, m.content, m.created_at, u.nickname
+    `SELECT m.ticket_id, m.user_id, m.username, m.content, m.created_at,
+            CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source,
+            u.real_name, u.username AS user_username, u.nickname
      FROM ticket_messages m
      LEFT JOIN users u ON u.id = m.user_id
      WHERE m.id IN (
@@ -196,11 +210,17 @@ function loadMessageStatsMap(db, ticketIds, includeNotes = false) {
     };
     stat.last_reply_at = row.created_at;
     stat.last_reply_by = displayName(
-      { nickname: row.nickname, username: row.username },
+      {
+        id: row.user_id,
+        auth_source: row.auth_source,
+        real_name: row.real_name,
+        username: row.user_username || row.username,
+        nickname: row.nickname,
+      },
       row.username,
     );
     stat.last_reply_user_id = row.user_id || null;
-    stat.last_reply_excerpt = String(row.content || '').slice(0, 120);
+    stat.last_reply_excerpt = excerpt(row.content, 120);
     map.set(row.ticket_id, stat);
   }
   return map;
@@ -212,7 +232,9 @@ function listEligibleStaff(db, visibility, excludeUserId = null, includeOperator
     : "(role = 'admin' AND ? = 'admin')";
   const rows = query(
     db,
-    `SELECT id, username, nickname, avatar_url, role, show_role
+    `SELECT id,
+            CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source,
+            real_name, username, nickname, avatar_url, role, show_role
      FROM users
      WHERE status = 'active'
        AND ${roleClause}
@@ -221,7 +243,9 @@ function listEligibleStaff(db, visibility, excludeUserId = null, includeOperator
   ).all(visibility, excludeUserId, excludeUserId);
   return rows.map((u) => ({
     id: u.id,
-    username: u.username || '',
+    auth_source: u.auth_source || 'local',
+    real_name: u.real_name || '',
+    username: u.username || null,
     nickname: u.nickname || '',
     avatar_url: u.avatar_url || '',
     role: u.role,
@@ -234,13 +258,16 @@ function addEvent(db, ticketId, actor, eventType, payload = {}) {
     db,
     `INSERT INTO ticket_messages (ticket_id, user_id, username, kind, content, meta, created_at)
      VALUES (?, ?, ?, 'event', '', ?, unixepoch())`,
-  ).run(ticketId, actor.id, actor.username || '', JSON.stringify({ event: eventType, ...payload }));
+  ).run(
+    ticketId,
+    actor.id,
+    actor.username || actor.real_name || (actor.id ? `UID ${actor.id}` : ''),
+    JSON.stringify({ event: eventType, ...payload }),
+  );
 }
 
 function excerpt(str, max = 90) {
-  const clean = String(str || '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const clean = stripMarkdown(str);
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 

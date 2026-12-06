@@ -83,7 +83,7 @@ struct LoginView: View {
       }
       if passwordLogin {
         Section("账号密码登录") {
-          TextField("用户名", text: $username).textContentType(.username).textInputAutocapitalization(
+          TextField("拾光号", text: $username).textContentType(.username).textInputAutocapitalization(
             .never
           ).autocorrectionDisabled().accessibilityIdentifier("loginUsername")
           SecureField("密码", text: $password).textContentType(.password)
@@ -135,10 +135,10 @@ struct LoginView: View {
           VStack(alignment: .leading, spacing: 6) {
             Text("我已阅读并同意")
             HStack(spacing: 4) {
-              Link("《用户协议》", destination: URL(string: app.origin + "/terms.html")!)
+              Link("《用户协议》", destination: URL(string: app.origin + "/terms")!)
                 .accessibilityIdentifier("loginTerms")
               Text("和")
-              Link("《隐私政策》", destination: URL(string: app.origin + "/privacy.html")!)
+              Link("《隐私政策》", destination: URL(string: app.origin + "/privacy")!)
                 .accessibilityIdentifier("loginPrivacy")
             }
           }.font(.subheadline).padding(.vertical, 4)
@@ -342,17 +342,16 @@ struct ProfileView: View {
         }
         Section("公开资料") {
           if user["auth_source"].string == "sso" {
-            LabeledContent("姓名（社盟同步）", value: user["nickname"].string)
-          } else {
-            LabeledContent("用户名", value: user["username"].string)
+            LabeledContent("真实姓名（社盟同步）", value: user["real_name"].string)
           }
-          LabeledContent("展示 ID", value: user["display_id"].string)
+          LabeledContent("拾光号", value: userHandleLabel(user))
+          LabeledContent("昵称", value: user.text("nickname", "未设置"))
         }
         if own {
           Section("修改资料 · 审核后公开") {
             ForEach(
-              [("nickname", "昵称", 20), ("signature", "个性签名", 200), ("display_id", "展示 ID", 24)]
-                .filter { $0.0 != "nickname" || user["auth_source"].string != "sso" },
+              [("nickname", "昵称", 20), ("signature", "个性签名", 200), ("username", "拾光号", 24)]
+                .filter { $0.0 != "username" || user["auth_source"].string == "sso" },
               id: \.0
             ) { item in
               Button("修改\(item.1)") {
@@ -361,7 +360,7 @@ struct ProfileView: View {
                   fields: [
                     FormField(
                       item.0, item.1, item.0 == "signature" ? .multiline : .text,
-                      required: item.0 != "signature", max: item.2)
+                      required: item.0 == "username", max: item.2)
                   ], initial: [item.0: user[item.0].string], success: "资料已提交审核，公开资料在通过前保持不变")
               }
             }
@@ -415,7 +414,7 @@ struct SettingsView: View {
             let fields = [
               FormField(
                 "default_page", "默认首页",
-                .choice([("index.html", "拾光首页"), ("map.html", "校园地图"), ("recipe.html", "菜品与食谱")])),
+                .choice([("/", "拾光首页"), ("/map", "校园地图"), ("/recipe", "菜品与食谱")])),
               FormField(
                 "recipe_default_view", "食谱默认视图",
                 .choice([
@@ -442,12 +441,13 @@ struct SettingsView: View {
               FormField("show_role", "公开显示身份标签", .toggle, required: false),
             ]
             let defaults = [
-              "default_page": "index.html", "recipe_default_view": "daily",
+              "default_page": "/", "recipe_default_view": "daily",
               "shop_default_sort": "campus", "shop_layout_mode": "auto", "shop_layout": "stacked",
               "show_role": "1", "collection_default_public": "0",
             ]
             var initial = Dictionary(
               uniqueKeysWithValues: fields.map { ($0.id, u.text($0.id, defaults[$0.id] ?? "")) })
+            initial["default_page"] = normalizeDefaultPage(u.text("default_page", "/"))
             let sorting = ShopSorting.normalized(
               u.text("shop_default_sort", "campus"), order: u["shop_default_order"].string)
             initial["shop_default_sort"] = sorting.sort

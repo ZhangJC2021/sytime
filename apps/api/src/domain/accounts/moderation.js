@@ -9,7 +9,7 @@ const { settleNotifications } = require('./notifications');
 const dishStore = require('../dishes/store');
 const { evaluateAutoTitles } = require('../titles/rules');
 const labels = {
-  display_id: '展示 ID',
+  username: '拾光号',
   avatar: '头像',
   nickname: '昵称',
   signature: '个性签名',
@@ -36,65 +36,174 @@ async function image(file) {
   }
 }
 function createModeration(db, root) {
-  function submit(user, kind, payload, key = kind) {
-    if (!labels[kind]) throw error(422, '审核类型无效');
-    return db.$client.transaction(() => {
-      limited(db, 'submission:' + user.id, 30);
-      const account = query(db, 'SELECT role,status FROM users WHERE id=?').get(user.id);
-      if (
-        !account ||
-        (kind === 'appeal' ? account.status !== 'banned' : account.status !== 'active')
-      )
-        throw error(403, '账号状态不允许此操作');
-      if (
-        ['dish_review', 'shop', 'shop_review', 'wiki_create', 'wiki_edit'].includes(kind) &&
-        !['student', 'admin', 'operator'].includes(account.role)
-      )
-        throw error(403, '请通过社盟账号登录后参与');
-      if (
+  function publishImageFile(payload, createdFiles) {
+    if (!payload.image_data) return payload.image_url || '';
+    const ext = payload.image_data.startsWith('data:image/webp;') ? '.webp' : '.png';
+    const filename = crypto.randomUUID() + ext;
+    const dir = path.join(root, 'uploads', 'approved');
+    fs.mkdirSync(dir, { recursive: true });
+    const filenamePath = path.join(dir, filename);
+    fs.writeFileSync(filenamePath, Buffer.from(payload.image_data.split(',')[1], 'base64'), {
+      flag: 'wx',
+    });
+    createdFiles.push(filenamePath);
+    return '/uploads/approved/' + filename;
+  }
+  function applyContent(owner, kind, payload, createdFiles) {
+    let publishedId = null;
+    switch (kind) {
+      case 'username':
+        if (!owner.sso_subject) throw error(409, '账号密码登录的账号拾光号不可修改');
+        if (
+          query(db, 'SELECT id FROM users WHERE username=? COLLATE NOCASE AND id<>?').get(
+            payload.value,
+            owner.id,
+          )
+        ) {
+          return { publishedId: null, conflictReason: '该拾光号已被其他账号使用' };
+        }
+        query(db, 'UPDATE users SET username=? WHERE id=?').run(payload.value, owner.id);
+        break;
+      case 'nickname':
+      case 'signature':
+        query(db, `UPDATE users SET ${kind}=? WHERE id=?`).run(payload.value, owner.id);
+        break;
+      case 'avatar': {
+        const publishedAvatar = publishImageFile(payload, createdFiles);
+        if (publishedAvatar) payload.image_url = publishedAvatar;
+        query(db, 'UPDATE users SET avatar_url=? WHERE id=?').run(publishedAvatar, owner.id);
+        break;
+      }
+      case 'dish_review': {
+        const dish = dishStore.findDish(db, payload.dish_id);
+        if (!dish) throw error(409, '菜品不存在，请拒绝该申请');
+        const publishedImage = publishImageFile(payload, createdFiles);
+        if (publishedImage) payload.image_url = publishedImage;
+        publishedId = Number(
+          query(
+            db,
+            'INSERT INTO recipes(dish_id,user_id,username,name,rating,comment,image_url,is_weekly) VALUES(?,?,?,?,?,?,?,0)',
+          ).run(
+            dish.id,
+            owner.id,
+            owner.username || owner.real_name || `UID ${owner.id}`,
+            dish.name,
+            payload.rating,
+            payload.comment,
+            publishedImage,
+          ).lastInsertRowid,
+        );
+        evaluateAutoTitles(db, owner.id);
+        break;
+      }
+      case 'shop':
+        publishedId = shopStore.create(db, payload, owner, shopStore.loadConfig(root)).id;
+        evaluateAutoTitles(db, owner.id);
+        break;
+      case 'shop_review': {
+        if (!shopStore.get(db, payload.shop_id)) throw error(409, '店铺不存在，请拒绝该申请');
+        const publishedImage = publishImageFile(payload, createdFiles);
+        if (publishedImage) payload.image_url = publishedImage;
         query(
           db,
-          "SELECT id FROM moderation_requests WHERE user_id=? AND kind=? AND subject_key=? AND status='pending'",
-        ).get(user.id, kind, key)
-      )
-        throw error(409, '已有待审核申请，请先等待审核或撤回');
-      if (kind === 'shop') {
-        const day = require('../menu/schedule').localDay(Date.now());
-        const start = Math.floor(Date.parse(day + 'T00:00:00+08:00') / 1000);
+          `INSERT INTO shop_reviews(shop_id,user_id,rating,content,guests,total_price,image_url) VALUES(?,?,?,?,?,?,?) ON CONFLICT(shop_id,user_id) DO UPDATE SET rating=excluded.rating,content=excluded.content,guests=excluded.guests,total_price=excluded.total_price,image_url=excluded.image_url,updated_at=unixepoch()`,
+        ).run(
+          payload.shop_id,
+          owner.id,
+          payload.rating,
+          payload.content,
+          payload.guests,
+          payload.total_price,
+          publishedImage,
+        );
+        publishedId = payload.shop_id;
+        break;
+      }
+      default:
+        throw error(422, '不支持的审核类型');
+    }
+    return { publishedId, conflictReason: '' };
+  }
+  function submit(user, kind, payload, key = kind) {
+    if (!labels[kind]) throw error(422, '审核类型无效');
+    const createdFiles = [];
+    try {
+      return db.$client.transaction(() => {
+        const account = query(db, 'SELECT * FROM users WHERE id=?').get(user.id);
+        if (
+          !account ||
+          (kind === 'appeal' ? account.status !== 'banned' : account.status !== 'active')
+        )
+          throw error(403, '账号状态不允许此操作');
+        if (account.role === 'operator' && kind !== 'appeal' && !kind.startsWith('wiki_')) {
+          const applied = applyContent(account, kind, { ...payload }, createdFiles);
+          if (applied.conflictReason) throw error(409, applied.conflictReason);
+          audit(db, account.id, account.id, 'operator.direct_publish', {
+            kind,
+            published_id: applied.publishedId,
+          });
+          return {
+            ok: true,
+            status: 'approved',
+            published: true,
+            published_id: applied.publishedId,
+            message: '已直接发布生效',
+          };
+        }
+        limited(db, 'submission:' + user.id, 30);
+        if (
+          ['dish_review', 'shop', 'shop_review', 'wiki_create', 'wiki_edit'].includes(kind) &&
+          !['student', 'teacher', 'admin', 'operator'].includes(account.role)
+        )
+          throw error(403, '请通过社盟账号登录后参与');
         if (
           query(
             db,
-            "SELECT COUNT(*) n FROM moderation_requests WHERE user_id=? AND kind='shop' AND created_at>=? AND created_at<?",
-          ).get(user.id, start, start + 86400).n >= 10
+            "SELECT id FROM moderation_requests WHERE user_id=? AND kind=? AND subject_key=? AND status='pending'",
+          ).get(user.id, kind, key)
         )
-          throw error(429, '每天最多推荐 10 家店铺，请明天再来');
-      }
-      if (kind === 'appeal') {
-        const last = query(
+          throw error(409, '已有待审核申请，请先等待审核或撤回');
+        if (kind === 'shop') {
+          const day = require('../menu/schedule').localDay(Date.now());
+          const start = Math.floor(Date.parse(day + 'T00:00:00+08:00') / 1000);
+          if (
+            query(
+              db,
+              "SELECT COUNT(*) n FROM moderation_requests WHERE user_id=? AND kind='shop' AND created_at>=? AND created_at<?",
+            ).get(user.id, start, start + 86400).n >= 10
+          )
+            throw error(429, '每天最多推荐 10 家店铺，请明天再来');
+        }
+        if (kind === 'appeal') {
+          const last = query(
+            db,
+            'SELECT created_at FROM moderation_requests WHERE user_id=? AND kind=? ORDER BY id DESC LIMIT 1',
+          ).get(user.id, kind);
+          if (last && now() - last.created_at < 600)
+            throw Object.assign(error(429, '10 分钟内只能提交一次，请稍后再试'), {
+              retry_after: 600 - (now() - last.created_at),
+            });
+        }
+        const info = query(
           db,
-          'SELECT created_at FROM moderation_requests WHERE user_id=? AND kind=? ORDER BY id DESC LIMIT 1',
-        ).get(user.id, kind);
-        if (last && now() - last.created_at < 600)
-          throw Object.assign(error(429, '10 分钟内只能提交一次，请稍后再试'), {
-            retry_after: 600 - (now() - last.created_at),
-          });
-      }
-      const info = query(
-        db,
-        'INSERT INTO moderation_requests(user_id,kind,subject_key,payload) VALUES(?,?,?,?)',
-      ).run(user.id, kind, String(key), JSON.stringify(payload));
-      const id = Number(info.lastInsertRowid);
-      audit(db, user.id, user.id, 'submission.created', { id, kind });
-      notify(db, user.id, `${labels[kind]}已提交`, '申请已进入审核队列，通过前不会对外发布。', {
-        kind: 'moderation_pending',
-        id,
-      });
-      notifyStaff(db, '有新的' + labels[kind] + '待审核', `申请 #${id}，请前往管理后台处理。`, {
-        kind: 'moderation_pending',
-        id,
-      });
-      return { id, status: 'pending', message: '已提交审核，通过后生效' };
-    })();
+          'INSERT INTO moderation_requests(user_id,kind,subject_key,payload) VALUES(?,?,?,?)',
+        ).run(user.id, kind, String(key), JSON.stringify(payload));
+        const id = Number(info.lastInsertRowid);
+        audit(db, user.id, user.id, 'submission.created', { id, kind });
+        notify(db, user.id, `${labels[kind]}已提交`, '申请已进入审核队列，通过前不会对外发布。', {
+          kind: 'moderation_pending',
+          id,
+        });
+        notifyStaff(db, '有新的' + labels[kind] + '待审核', `申请 #${id}，请前往管理后台处理。`, {
+          kind: 'moderation_pending',
+          id,
+        });
+        return { id, status: 'pending', message: '已提交审核，通过后生效' };
+      })();
+    } catch (e) {
+      for (const f of createdFiles) fs.rmSync(f, { force: true });
+      throw e;
+    }
   }
   function review(actor, id, decision, reason) {
     const createdFiles = [];
@@ -112,21 +221,6 @@ function createModeration(db, root) {
           if (request.kind === 'appeal') require('./security').target(db, actor, owner.id);
           const payload = JSON.parse(request.payload);
           let publishedId = null;
-          const publishImage = () => {
-            if (!payload.image_data) return payload.image_url || '';
-            const ext = payload.image_data.startsWith('data:image/webp;') ? '.webp' : '.png';
-            const filename = crypto.randomUUID() + ext;
-            const dir = path.join(root, 'uploads', 'approved');
-            fs.mkdirSync(dir, { recursive: true });
-            const filenamePath = path.join(dir, filename);
-            fs.writeFileSync(
-              filenamePath,
-              Buffer.from(payload.image_data.split(',')[1], 'base64'),
-              { flag: 'wx' },
-            );
-            createdFiles.push(filenamePath);
-            return '/uploads/approved/' + filename;
-          };
           if (decision === 'approve') {
             if (request.kind === 'appeal') {
               if (owner.status !== 'banned' || !owner.allow_appeal)
@@ -142,96 +236,19 @@ function createModeration(db, root) {
                 ['dish_review', 'shop', 'shop_review', 'wiki_create', 'wiki_edit'].includes(
                   request.kind,
                 ) &&
-                !['student', 'admin', 'operator'].includes(owner.role)
+                !['student', 'teacher', 'admin', 'operator'].includes(owner.role)
               )
-                throw error(409, '申请人已不具备学生权限，请拒绝该申请');
-              switch (request.kind) {
-                case 'wiki_create':
-                case 'wiki_edit':
-                  publishedId = require('../wiki/store').publish(db, request, payload, actor);
-                  break;
-                case 'display_id':
-                  if (
-                    query(db, 'SELECT id FROM users WHERE display_id=? AND id<>?').get(
-                      payload.value,
-                      owner.id,
-                    )
-                  ) {
-                    decision = 'reject';
-                    reason = '该展示 ID 已被其他账号使用';
-                    break;
-                  }
-                  query(db, 'UPDATE users SET display_id=? WHERE id=?').run(
-                    payload.value,
-                    owner.id,
-                  );
-                  break;
-                case 'nickname':
-                  if (owner.sso_subject) throw error(409, '学生姓名由社盟同步');
-                // falls through
-                case 'signature':
-                  query(db, `UPDATE users SET ${request.kind}=? WHERE id=?`).run(
-                    payload.value,
-                    owner.id,
-                  );
-                  break;
-                case 'avatar': {
-                  const publishedAvatar = publishImage();
-                  if (publishedAvatar) payload.image_url = publishedAvatar;
-                  query(db, 'UPDATE users SET avatar_url=? WHERE id=?').run(
-                    publishedAvatar,
-                    owner.id,
-                  );
-                  break;
+                throw error(409, '申请人已不具备内容共建权限，请拒绝该申请');
+              if (request.kind === 'wiki_create' || request.kind === 'wiki_edit') {
+                publishedId = require('../wiki/store').publish(db, request, payload, actor);
+              } else {
+                const applied = applyContent(owner, request.kind, payload, createdFiles);
+                if (applied.conflictReason) {
+                  decision = 'reject';
+                  reason = applied.conflictReason;
+                } else {
+                  publishedId = applied.publishedId;
                 }
-                case 'dish_review': {
-                  const dish = dishStore.findDish(db, payload.dish_id);
-                  if (!dish) throw error(409, '菜品不存在，请拒绝该申请');
-                  const publishedImage = publishImage();
-                  if (publishedImage) payload.image_url = publishedImage;
-                  publishedId = Number(
-                    query(
-                      db,
-                      'INSERT INTO recipes(dish_id,user_id,username,name,rating,comment,image_url,is_weekly) VALUES(?,?,?,?,?,?,?,0)',
-                    ).run(
-                      dish.id,
-                      owner.id,
-                      owner.username,
-                      dish.name,
-                      payload.rating,
-                      payload.comment,
-                      publishedImage,
-                    ).lastInsertRowid,
-                  );
-                  evaluateAutoTitles(db, owner.id);
-                  break;
-                }
-                case 'shop':
-                  publishedId = shopStore.create(db, payload, owner, shopStore.loadConfig(root)).id;
-                  evaluateAutoTitles(db, owner.id);
-                  break;
-                case 'shop_review': {
-                  if (!shopStore.get(db, payload.shop_id))
-                    throw error(409, '店铺不存在，请拒绝该申请');
-                  const publishedImage = publishImage();
-                  if (publishedImage) payload.image_url = publishedImage;
-                  query(
-                    db,
-                    `INSERT INTO shop_reviews(shop_id,user_id,rating,content,guests,total_price,image_url) VALUES(?,?,?,?,?,?,?) ON CONFLICT(shop_id,user_id) DO UPDATE SET rating=excluded.rating,content=excluded.content,guests=excluded.guests,total_price=excluded.total_price,image_url=excluded.image_url,updated_at=unixepoch()`,
-                  ).run(
-                    payload.shop_id,
-                    owner.id,
-                    payload.rating,
-                    payload.content,
-                    payload.guests,
-                    payload.total_price,
-                    publishedImage,
-                  );
-                  publishedId = payload.shop_id;
-                  break;
-                }
-                default:
-                  throw error(422, '不支持的审核类型');
               }
             }
           }

@@ -27,7 +27,7 @@ function submissionTarget(db, request) {
         request.published_id,
       )
     )
-      return `/wiki.html?id=${request.published_id}`;
+      return `/wiki?id=${request.published_id}`;
     if (
       request.kind === 'dish_review' &&
       request.published_id &&
@@ -36,22 +36,22 @@ function submissionTarget(db, request) {
         payload.dish_id,
       )
     )
-      return `/dish.html?id=${payload.dish_id}&review=${request.published_id}#review-${request.published_id}`;
+      return `/dish?id=${payload.dish_id}&review=${request.published_id}#review-${request.published_id}`;
     if (request.kind === 'shop_review') {
       const row = query(db, 'SELECT id FROM shop_reviews WHERE shop_id=? AND user_id=?').get(
         payload.shop_id,
         request.user_id,
       );
-      if (row) return `/shop.html?id=${payload.shop_id}&review=${row.id}#review-${row.id}`;
+      if (row) return `/shop?id=${payload.shop_id}&review=${row.id}#review-${row.id}`;
     }
     if (
       request.kind === 'shop' &&
       query(db, 'SELECT id FROM shops WHERE id=?').get(request.published_id)
     )
-      return `/shop.html?id=${request.published_id}`;
+      return `/shop?id=${request.published_id}`;
   }
   // Rejected, withdrawn or removed comments remain private and readable by their author.
-  return `/profile.html?submission=${request.id}#home`;
+  return `/profile?submission=${request.id}#submissions`;
 }
 function messageTarget(db, message, viewer) {
   if (!message.target_id) return null;
@@ -70,7 +70,7 @@ function messageTarget(db, message, viewer) {
           (owner.role === 'admin' && viewer.role !== 'operator'))
       )
         return null;
-      return { url: `/admin.html?request=${request.id}#reviews` };
+      return { url: `/admin?request=${request.id}#reviews` };
     }
   }
   if (['ticket_pending', 'ticket_result', 'ticket_update'].includes(message.target_kind)) {
@@ -83,7 +83,7 @@ function messageTarget(db, message, viewer) {
       viewer.role === 'operator' ||
       (viewer.role === 'admin' && ticket.visibility === 'admin')
     )
-      return { url: `/ticket.html?id=${ticket.id}` };
+      return { url: `/ticket?id=${ticket.id}` };
   }
   return null;
 }

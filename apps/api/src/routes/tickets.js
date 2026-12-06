@@ -98,9 +98,10 @@ function buildTicketDetail(db, ticket, viewer) {
 
   const authorUser = usersMap.get(ticket.user_id) || {
     id: ticket.user_id,
-    username: ticket.username || '',
+    auth_source: 'local',
+    real_name: '',
+    username: ticket.username || null,
     nickname: '',
-    display_id: '',
     avatar_url: '',
     role: 'user',
     show_role: 1,
@@ -125,7 +126,9 @@ function buildTicketDetail(db, ticket, viewer) {
       created_at: m.created_at,
       author: {
         id: m.user_id || null,
-        username: u?.username || m.username || '',
+        auth_source: u?.auth_source || 'local',
+        real_name: u?.real_name || '',
+        username: u?.username ?? (m.username || null),
         nickname: u?.nickname || '',
         avatar_url: u?.avatar_url || '',
         role: u?.role || (isStaffMsg ? 'admin' : 'user'),
@@ -139,6 +142,8 @@ function buildTicketDetail(db, ticket, viewer) {
   const participantMap = new Map();
   participantMap.set(authorUser.id, {
     id: authorUser.id,
+    auth_source: authorUser.auth_source,
+    real_name: authorUser.real_name,
     username: authorUser.username,
     nickname: authorUser.nickname,
     avatar_url: authorUser.avatar_url,
@@ -151,6 +156,8 @@ function buildTicketDetail(db, ticket, viewer) {
     if (item.kind === 'reply' && item.author.id && !participantMap.has(item.author.id)) {
       participantMap.set(item.author.id, {
         id: item.author.id,
+        auth_source: item.author.auth_source,
+        real_name: item.author.real_name,
         username: item.author.username,
         nickname: item.author.nickname,
         avatar_url: item.author.avatar_url,
@@ -236,7 +243,14 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
             db,
             `INSERT INTO tickets(user_id,username,title,content,visibility,category,priority,status,updated_at)
              VALUES(?,?,?,?,?,?,'normal','pending',unixepoch())`,
-          ).run(actor.id, actor.username, title, content, visibility, category).lastInsertRowid,
+          ).run(
+            actor.id,
+            actor.username || actor.real_name || `UID ${actor.id}`,
+            title,
+            content,
+            visibility,
+            category,
+          ).lastInsertRowid,
         );
         notify(db, actor.id, '工单已提交', `工单 #${id}「${title}」已受理，请等待回复。`, {
           kind: 'ticket_pending',
@@ -422,14 +436,14 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
         const like = `%${q}%`;
         if (/^\d+$/.test(numericId)) {
           clauses.push(
-            '(t.id = ? OR t.title LIKE ? OR t.content LIKE ? OR t.username LIKE ? OR u.nickname LIKE ?)',
+            "(t.id = ? OR t.title LIKE ? OR t.content LIKE ? OR t.username LIKE ? OR COALESCE(u.real_name,'') LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(u.nickname,'') LIKE ?)",
           );
-          params.push(Number(numericId), like, like, like, like);
+          params.push(Number(numericId), like, like, like, like, like, like);
         } else {
           clauses.push(
-            '(t.title LIKE ? OR t.content LIKE ? OR t.username LIKE ? OR u.nickname LIKE ?)',
+            "(t.title LIKE ? OR t.content LIKE ? OR t.username LIKE ? OR COALESCE(u.real_name,'') LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(u.nickname,'') LIKE ?)",
           );
-          params.push(like, like, like, like);
+          params.push(like, like, like, like, like, like);
         }
       }
 
@@ -472,9 +486,10 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
           };
           const author = usersMap.get(row.user_id) || {
             id: row.user_id,
-            username: row.username || '',
+            auth_source: 'local',
+            real_name: '',
+            username: row.username || null,
             nickname: '',
-            display_id: '',
             avatar_url: '',
             role: 'user',
             show_role: 1,
@@ -556,7 +571,13 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
             db,
             `INSERT INTO ticket_messages (ticket_id, user_id, username, kind, content, meta, created_at)
              VALUES (?, ?, ?, ?, ?, '{}', unixepoch())`,
-          ).run(ticket.id, actor.id, actor.username || '', kind, content).lastInsertRowid,
+          ).run(
+            ticket.id,
+            actor.id,
+            actor.username || actor.real_name || `UID ${actor.id}`,
+            kind,
+            content,
+          ).lastInsertRowid,
         );
 
         let finalStatus = ticket.status;
@@ -932,7 +953,7 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
               // Remove non-operator assignees when escalating to operator-only
               const removedAdmins = query(
                 db,
-                `SELECT a.user_id, u.username, u.nickname FROM ticket_assignees a
+                `SELECT a.user_id, CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source, u.real_name, u.username, u.nickname FROM ticket_assignees a
                  JOIN users u ON u.id = a.user_id
                  WHERE a.ticket_id = ? AND u.role <> 'operator'`,
               ).all(ticket.id);
@@ -1015,7 +1036,7 @@ module.exports = function mountTickets(app, { db, requireLogin, checkRole }) {
           db,
           `INSERT INTO ticket_messages (ticket_id, user_id, username, kind, content, meta, created_at)
            VALUES (?, ?, ?, 'reply', ?, '{}', unixepoch())`,
-        ).run(ticket.id, actor.id, actor.username || '', reply);
+        ).run(ticket.id, actor.id, actor.username || actor.real_name || `UID ${actor.id}`, reply);
         addEvent(db, ticket.id, actor, 'status_changed', {
           from: ticket.status,
           to: 'resolved',

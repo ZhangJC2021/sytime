@@ -32,7 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setToken('');
         setSaved(null);
         queryClient.clear();
-        location.assign(data.logout_url || '/index.html');
+        location.assign(data.logout_url || '/');
       })
       .catch(() => {
         window.alert('退出未完成，请重试以结束服务器会话。');
@@ -50,7 +50,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (profile.data) {
       localStorage.setItem('user', JSON.stringify(profile.data.user));
-      if (profile.data.user.sso_sync_required && !location.pathname.endsWith('login.html')) {
+      if (
+        profile.data.user.sso_sync_required &&
+        location.pathname !== '/login' &&
+        !location.pathname.endsWith('login.html')
+      ) {
         const next = location.pathname + location.search + location.hash;
         location.replace('/api/sso/start?purpose=sync&next=' + encodeURIComponent(next));
       }
@@ -83,7 +87,7 @@ export function RequireLogin({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token)
       location.replace(
-        `/login.html?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`,
+        `/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`,
       );
   }, [token]);
   return token ? children : null;

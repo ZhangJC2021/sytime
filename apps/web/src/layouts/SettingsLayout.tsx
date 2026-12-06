@@ -17,6 +17,7 @@ export function SettingsLayout({
     defaultCollectionShops?: ReactNode;
     shopLayoutModeChoices?: ReactNode;
     showRoleHint?: ReactNode;
+    ticketContentEditor?: ReactNode;
     myTicketFilters?: ReactNode;
     myTicketList?: ReactNode;
   };
@@ -152,9 +153,9 @@ export function SettingsLayout({
                       name="defaultPage"
                       {...bind['defaultPage']}
                     >
-                      <option value="index.html">{'首页'}</option>
-                      <option value="map.html">{'校园地图'}</option>
-                      <option value="recipe.html">{'菜品与食谱'}</option>
+                      <option value="/">{'首页'}</option>
+                      <option value="/map">{'校园地图'}</option>
+                      <option value="/recipe">{'菜品与食谱'}</option>
                     </select>
                     <span className="field__hint">{'访问网站首页时会自动跳转到所选界面'}</span>
                   </div>
@@ -350,17 +351,7 @@ export function SettingsLayout({
                     <label className="field__label" htmlFor="ticketContent">
                       {'内容'}
                     </label>
-                    <textarea
-                      className="textarea"
-                      id="ticketContent"
-                      name="ticketContent"
-                      required
-                      data-counter="1000"
-                    />
-                    <div className="field__foot">
-                      <span className="field__hint"></span>
-                      <FieldCounter htmlFor="ticketContent" max={1000} />
-                    </div>
+                    {slots['ticketContentEditor']}
                   </div>
                   <div className="field">
                     <label className="field__label" htmlFor="ticketVisibility">

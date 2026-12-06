@@ -108,7 +108,7 @@ struct AdminReviewsView: View {
               Text("\(kindNames[row["kind"].string] ?? row["kind"].string) · #\(row.id)").font(
                 .headline)
               Text(
-                "\(row.text("nickname", row["username"].string)) · \(SytimeDate.display(row["created_at"]))"
+                "\(userPrimaryName(row)) · \(SytimeDate.display(row["created_at"]))"
               ).font(.caption).foregroundStyle(.secondary)
               Text(statusNames[row["status"].string] ?? "").font(.caption).foregroundStyle(.tint)
             }.padding(.vertical, 5)
@@ -133,7 +133,7 @@ struct AdminReviewDetailView: View {
       List {
         Section("申请资料") {
           LabeledContent("类型", value: kindNames[request["kind"].string] ?? request["kind"].string)
-          LabeledContent("申请人", value: request.text("nickname", request["username"].string))
+          LabeledContent("申请人", value: userPrimaryName(request))
           LabeledContent("提交时间", value: SytimeDate.display(request["created_at"]))
           LabeledContent("状态", value: statusNames[request["status"].string] ?? "")
         }
@@ -235,14 +235,14 @@ struct AdminUsersView: View {
             VStack(alignment: .leading, spacing: 7) {
               PersonLabel(user: user)
               Text(
-                "@\(user["username"].string) · ID \(user["display_id"].string) · \(statusNames[user["status"].string] ?? "")"
+                "\(userHandleLabel(user)) · UID \(user["id"].int) · \(statusNames[user["status"].string] ?? "")"
               ).font(.caption).foregroundStyle(.secondary)
             }
           }
         }
         Pagination(page: $page, total: data["total"].int)
       }
-    }.navigationTitle("用户管理").searchable(text: $search, prompt: "用户名、昵称或展示 ID")
+    }.navigationTitle("用户管理").searchable(text: $search, prompt: "真实姓名、昵称、拾光号或 UID")
       .task(id: search) {
         do {
           try await Task.sleep(for: .milliseconds(250))
@@ -260,7 +260,7 @@ struct AdminUserDetailView: View {
   @State private var revision = 0
   private var id: Int { initial["id"].int }
   private func canManage(_ user: JSONValue) -> Bool {
-    let weights = ["user": 1, "student": 2, "admin": 3, "operator": 4]
+    let weights = ["user": 1, "student": 2, "teacher": 2, "admin": 3, "operator": 4]
     return id != app.user["id"].int
       && (weights[app.user["role"].string] ?? 0) > (weights[user["role"].string] ?? 9)
   }
@@ -271,7 +271,7 @@ struct AdminUserDetailView: View {
         Section {
           PersonLabel(user: user)
           LabeledContent("账号状态", value: statusNames[user["status"].string] ?? "")
-          LabeledContent("展示 ID", value: user["display_id"].string)
+          LabeledContent("拾光号", value: userHandleLabel(user))
         }
         if canManage(user) {
           Section("账号操作") {

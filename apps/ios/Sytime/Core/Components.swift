@@ -235,7 +235,7 @@ struct AccountAvatarBadge: View {
         .clipShape(.circle)
         .overlay(Circle().strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5))
       } else if app.isLoggedIn {
-        let name = app.user.text("nickname", app.user.text("username", "我"))
+        let name = userPrimaryName(app.user, fallback: "我")
         let initial = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
         ZStack {
           Circle().fill(Color.accentColor.opacity(0.16))
@@ -266,7 +266,13 @@ struct PersonLabel: View {
           .clipShape(.circle)
       }
       VStack(alignment: .leading, spacing: 3) {
-        Text(user.text("nickname", user.text("username", "同学"))).fontWeight(.medium)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(userPrimaryName(user)).fontWeight(.medium)
+          let nick = userSecondaryNickname(user)
+          if !nick.isEmpty {
+            Text(nick).font(.subheadline).foregroundStyle(.secondary)
+          }
+        }
         HStack {
           if user["show_role"] != .number(0), let role = roleNames[user["role"].string] {
             Text(role)

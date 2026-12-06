@@ -337,7 +337,7 @@ enum NativeMarkdown {
         else { continue }
         let target = String(source[targetRange])
         let label = Range(match.range(at: 2), in: source).map { String(source[$0]) } ?? target
-        let path = APIClient.path("/wiki.html", query: [Int(target) == nil ? "q" : "id": target])
+        let path = APIClient.path("/wiki", query: [Int(target) == nil ? "q" : "id": target])
         text.replaceSubrange(range, with: "[\(label)](\(path))")
       }
     }

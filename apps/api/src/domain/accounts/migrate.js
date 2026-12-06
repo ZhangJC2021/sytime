@@ -1,8 +1,11 @@
 const { query } = require('../../../../../packages/db/src/client.ts');
+const { validHandle } = require('../../../../../packages/shared/src/index.ts');
 module.exports = function migrateAccounts(db) {
   const columns = query(db, 'PRAGMA table_info(users)')
     .all()
     .map((c) => c.name);
+  if (!columns.includes('real_name'))
+    db.$client.exec("ALTER TABLE users ADD COLUMN real_name TEXT NOT NULL DEFAULT ''");
   if (!columns.includes('session_version'))
     db.$client.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
   if (!columns.includes('sso_subject'))
@@ -31,7 +34,7 @@ module.exports = function migrateAccounts(db) {
     CREATE INDEX IF NOT EXISTS account_sessions_user ON account_sessions(user_id);
     CREATE TABLE IF NOT EXISTS moderation_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK(kind IN ('display_id','avatar','nickname','signature','dish_review','shop','shop_review','appeal','wiki_create','wiki_edit')),
+      kind TEXT NOT NULL CHECK(kind IN ('username','avatar','nickname','signature','dish_review','shop','shop_review','appeal','wiki_create','wiki_edit')),
       subject_key TEXT NOT NULL, payload TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','withdrawn')),
       reason TEXT NOT NULL DEFAULT '', reviewer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -191,6 +194,93 @@ module.exports = function migrateAccounts(db) {
         "INSERT INTO account_migrations VALUES('user-login-timestamps-v1',unixepoch())",
       ).run();
     }
+    if (!query(db, "SELECT key FROM account_migrations WHERE key='identity-v3'").get()) {
+      const taken = new Set(
+        query(
+          db,
+          "SELECT lower(username) AS handle FROM users WHERE sso_subject IS NULL AND username IS NOT NULL AND username <> ''",
+        )
+          .all()
+          .map((row) => row.handle),
+      );
+      for (const row of query(
+        db,
+        'SELECT id, real_name, username, nickname, display_id FROM users WHERE sso_subject IS NOT NULL ORDER BY id ASC',
+      ).all()) {
+        const realName = String(row.real_name || row.nickname || '').trim();
+        let handle = null;
+        const currentUsername = String(row.username || '').trim();
+        const currentDisplayId = String(row.display_id || '').trim();
+        if (
+          currentUsername &&
+          !currentUsername.startsWith('sso_') &&
+          validHandle(currentUsername) &&
+          !taken.has(currentUsername.toLowerCase())
+        ) {
+          handle = currentUsername;
+          taken.add(handle.toLowerCase());
+        } else if (
+          currentDisplayId &&
+          validHandle(currentDisplayId) &&
+          !taken.has(currentDisplayId.toLowerCase())
+        ) {
+          handle = currentDisplayId;
+          taken.add(handle.toLowerCase());
+        }
+        query(db, "UPDATE users SET real_name=?, nickname='', username=? WHERE id=?").run(
+          realName,
+          handle,
+          row.id,
+        );
+      }
+      db.$client.exec(`
+        UPDATE users SET default_page = CASE default_page
+          WHEN 'index.html' THEN '/'
+          WHEN 'map.html' THEN '/map'
+          WHEN 'recipe.html' THEN '/recipe'
+          ELSE default_page
+        END;
+      `);
+      const modSchema = query(
+        db,
+        "SELECT sql FROM sqlite_master WHERE name='moderation_requests'",
+      ).get()?.sql;
+      if (modSchema && /['"]display_id['"]/.test(modSchema)) {
+        const indexes = query(
+          db,
+          "SELECT sql FROM sqlite_master WHERE tbl_name='moderation_requests' AND type='index' AND sql IS NOT NULL",
+        ).all();
+        db.$client.exec(
+          modSchema
+            .replace('moderation_requests', 'moderation_requests_v3')
+            .replace(/'display_id'/g, "'username'"),
+        );
+        db.$client.exec(`
+          INSERT INTO moderation_requests_v3 (id, user_id, kind, subject_key, payload, status, reason, reviewer_id, created_at, reviewed_at, published_id)
+          SELECT
+            r.id,
+            r.user_id,
+            CASE WHEN r.kind = 'display_id' THEN 'username' ELSE r.kind END,
+            CASE WHEN r.kind = 'display_id' THEN 'username' ELSE r.subject_key END,
+            r.payload,
+            CASE WHEN r.kind = 'display_id' AND r.status = 'pending' AND u.sso_subject IS NULL THEN 'withdrawn' ELSE r.status END,
+            CASE WHEN r.kind = 'display_id' AND r.status = 'pending' AND u.sso_subject IS NULL THEN '账号密码登录的账号拾光号固定为登录用户名' ELSE r.reason END,
+            r.reviewer_id,
+            r.created_at,
+            CASE WHEN r.kind = 'display_id' AND r.status = 'pending' AND u.sso_subject IS NULL THEN unixepoch() ELSE r.reviewed_at END,
+            r.published_id
+          FROM moderation_requests r
+          LEFT JOIN users u ON u.id = r.user_id;
+          DROP TABLE moderation_requests;
+          ALTER TABLE moderation_requests_v3 RENAME TO moderation_requests;
+        `);
+        for (const index of indexes) db.$client.exec(index.sql);
+      }
+      query(db, "INSERT INTO account_migrations VALUES('identity-v3',unixepoch())").run();
+    }
+    db.$client.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS users_username_nocase ON users(lower(username)) WHERE username IS NOT NULL AND username <> ''",
+    );
     // These capabilities no longer exist; never import their grants or old invitations.
     db.$client.exec(
       'DROP TABLE IF EXISTS invite_codes; DROP TABLE IF EXISTS user_permissions; DROP TABLE IF EXISTS weekly_menu_images;',

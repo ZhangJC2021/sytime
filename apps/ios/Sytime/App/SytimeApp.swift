@@ -113,9 +113,9 @@ struct RootView: View {
       if !initialPreferenceApplied && app.isLoggedIn {
         initialPreferenceApplied = true
         switch app.user["default_page"].string {
-        case "map.html": tab = .campus
-        case "recipe.html": tab = .food
-        case "wiki.html": tab = .wiki
+        case "/map", "map.html": tab = .campus
+        case "/recipe", "recipe.html": tab = .food
+        case "/wiki", "wiki.html": tab = .wiki
         default: break
         }
       }
