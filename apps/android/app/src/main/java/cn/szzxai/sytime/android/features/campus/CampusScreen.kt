@@ -1,5 +1,9 @@
 package cn.szzxai.sytime.android.features.campus
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,7 +50,6 @@ import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -69,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -90,9 +95,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import cn.szzxai.sytime.android.core.AppearanceMode
 import cn.szzxai.sytime.android.core.AppRoute
 import cn.szzxai.sytime.android.core.AppState
+import cn.szzxai.sytime.android.core.AppearanceMode
 import cn.szzxai.sytime.android.core.SytimeLabels
 import cn.szzxai.sytime.android.ui.components.ExpressiveLoadingBox
 import cn.szzxai.sytime.android.ui.components.InboxActionButton
@@ -273,50 +278,88 @@ fun CampusScreen(
                         val density = LocalDensity.current
                         Box(modifier = Modifier.fillMaxSize()) {
                             projectedLabels.forEach { label ->
-                                val wPx = with(density) { (label.place.name.length * 11.5f + 22f).dp.toPx() }
-                                val hPx = with(density) { 26.dp.toPx() }
-                                Surface(
-                                    color = if (label.selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else if (isDark) {
-                                        Color(0xE61B231E)
-                                    } else {
-                                        Color(0xE8FFFDF4)
-                                    },
-                                    contentColor = if (label.selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else if (isDark) {
-                                        Color(0xFFE4ECE6)
-                                    } else {
-                                        Color(0xFF3A493D)
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = if (label.selected) {
-                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.onPrimary)
-                                    } else if (isDark) {
-                                        BorderStroke(0.5.dp, Color(0x33E4ECE6))
-                                    } else {
-                                        BorderStroke(0.5.dp, Color(0x33465348))
-                                    },
-                                    shadowElevation = if (label.selected) 4.dp else 1.dp,
-                                    modifier = Modifier
-                                        .offset {
-                                            IntOffset(
-                                                (label.centerX - wPx * 0.5f).roundToInt(),
-                                                (label.centerY - hPx * 0.5f).roundToInt(),
-                                            )
-                                        }
-                                        .clickable { selectedPlace = label.place }
-                                        .semantics {
-                                            contentDescription = "${label.place.name}，${label.place.categoryName}，${label.place.summary}"
-                                        },
-                                ) {
-                                    Text(
-                                        text = label.place.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                key(label.place.id) {   // ← 新增：给每个标签稳定身份，保证动画状态复用
+                                    val wPx = with(density) { (label.place.name.length * 11.5f + 22f).dp.toPx() }
+                                    val hPx = with(density) { 26.dp.toPx() }
+
+                                    // 新增：首次出现时淡入
+                                    var appeared by remember { mutableStateOf(false) }
+                                    LaunchedEffect(Unit) { appeared = true }
+                                    val alpha by animateFloatAsState(
+                                        targetValue = if (appeared) 1f else 0f,
+                                        animationSpec = tween(durationMillis = 180),
+                                        label = "labelAlpha",
                                     )
+
+                                    // 新增：选中/未选中颜色平滑过渡
+                                    val bgColor by animateColorAsState(
+                                        targetValue = if (label.selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else if (isDark) {
+                                            Color(0xE61B231E)
+                                        } else {
+                                            Color(0xE8FFFDF4)
+                                        },
+                                        animationSpec = tween(150),
+                                        label = "labelBg",
+                                    )
+                                    val fgColor by animateColorAsState(
+                                        targetValue = if (label.selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else if (isDark) {
+                                            Color(0xFFE4ECE6)
+                                        } else {
+                                            Color(0xFF3A493D)
+                                        },
+                                        animationSpec = tween(150),
+                                        label = "labelFg",
+                                    )
+                                    val borderStroke by animateColorAsState(
+                                        targetValue = if (label.selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else if (isDark) {
+                                            Color(0x33E4ECE6)
+                                        } else {
+                                            Color(0x33465348)
+                                        },
+                                        animationSpec = tween(150),
+                                        label = "labelBorder",
+                                    )
+                                    val elevation by animateDpAsState(
+                                        targetValue = if (label.selected) 4.dp else 1.dp,
+                                        animationSpec = tween(150),
+                                        label = "labelElevation",
+                                    )
+
+                                    Surface(
+                                        color = bgColor,
+                                        contentColor = fgColor,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(
+                                            width = if (label.selected) 1.5.dp else 0.5.dp,
+                                            color = borderStroke,
+                                        ),
+                                        shadowElevation = elevation,
+                                        modifier = Modifier
+                                            .offset {
+                                                IntOffset(
+                                                    (label.centerX - wPx * 0.5f).roundToInt(),
+                                                    (label.centerY - hPx * 0.5f).roundToInt(),
+                                                )
+                                            }
+                                            .graphicsLayer { this.alpha = alpha }   // ← 新增：淡入
+                                            .clickable { selectedPlace = label.place }
+                                            .semantics {
+                                                contentDescription = "${label.place.name}，${label.place.categoryName}，${label.place.summary}"
+                                            },
+                                    ) {
+                                        Text(
+                                            text = label.place.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
