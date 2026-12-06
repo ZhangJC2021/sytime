@@ -7,6 +7,7 @@ import type {
 } from 'maplibre-gl';
 import { campusData } from './survey';
 import { overviewData, overviewHeight, overviewLabels, overviewRoadSurface } from './overview';
+import { indoorPalette } from './indoor/palette';
 
 export type CampusTheme = 'light' | 'dark';
 
@@ -168,7 +169,7 @@ function withThemePaint(
 
 export function applyStyleTheme(map: MapLibreMap, theme: CampusTheme) {
   map.setLight(lightForTheme(theme));
-  const paints = paintForTheme(theme);
+  const paints = { ...paintForTheme(theme), ...indoorPaint(theme) };
   for (const [layerId, props] of Object.entries(paints)) {
     if (!map.getLayer(layerId)) continue;
     for (const [prop, value] of Object.entries(props)) {
@@ -517,6 +518,58 @@ const shared = new Set([
 export const experimentalLayers = layers.filter(({ id }) => !shared.has(id)).map(({ id }) => id);
 export const overviewLayerIds = overviewLayers.map(({ id }) => id);
 
+const indoor2dLayers: LayerSpecification[] = [
+  { id: 'indoor-2d-footprint', type: 'fill', source: 'indoor', filter: kind('footprint') },
+  { id: 'indoor-2d-corridors', type: 'fill', source: 'indoor', filter: kind('corridor') },
+  { id: 'indoor-2d-rooms', type: 'fill', source: 'indoor', filter: kind('room') },
+  {
+    id: 'indoor-2d-walls',
+    type: 'line',
+    source: 'indoor',
+    filter: kind('room'),
+    layout: { 'line-join': 'round' },
+  },
+  {
+    id: 'indoor-2d-outline',
+    type: 'line',
+    source: 'indoor',
+    filter: kind('footprint'),
+    layout: { 'line-join': 'round' },
+  },
+];
+
+export const indoor2dLayerIds = indoor2dLayers.map(({ id }) => id);
+
+function indoorPaint(theme: CampusTheme): Record<string, Record<string, PaintValue>> {
+  const { deck, corridor, rooms, wall, frame, highlight } = indoorPalette[theme];
+  const { classroom, ...otherRooms } = rooms;
+  const roomColor: ExpressionSpecification = [
+    'match',
+    ['get', 'category'],
+    'classroom',
+    classroom,
+    ...Object.entries(otherRooms).flat(),
+    deck,
+  ];
+  return {
+    'indoor-2d-footprint': { 'fill-color': deck },
+    'indoor-2d-corridors': { 'fill-color': corridor },
+    'indoor-2d-rooms': {
+      'fill-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        highlight,
+        ['boolean', ['feature-state', 'hover'], false],
+        ['interpolate', ['linear'], 0.52, 0, roomColor, 1, highlight],
+        roomColor,
+      ],
+      'fill-antialias': false,
+    },
+    'indoor-2d-walls': { 'line-color': wall, 'line-width': 1.05 },
+    'indoor-2d-outline': { 'line-color': frame, 'line-width': 1.6 },
+  };
+}
+
 export const experimentalLabels = {
   type: 'FeatureCollection' as const,
   features: campusData.features.filter(
@@ -530,7 +583,7 @@ export function makeStyle(options?: {
 }): StyleSpecification {
   const experimentalData = options?.experimentalData ?? true;
   const theme = options?.theme ?? 'light';
-  const paints = paintForTheme(theme);
+  const paints = { ...paintForTheme(theme), ...indoorPaint(theme) };
   const selectionIndex = layers.findIndex(({ id }) => id === 'selected-ground');
   return {
     version: 8,
@@ -548,6 +601,7 @@ export function makeStyle(options?: {
       overview: { type: 'geojson', data: overviewData },
       'overview-roads': { type: 'geojson', data: overviewRoadSurface },
       selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      indoor: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [
       ...layers.slice(0, selectionIndex).map((layer): LayerSpecification =>
@@ -570,6 +624,12 @@ export function makeStyle(options?: {
               visibility: layer.id === 'overview-roofs' ? 'none' : 'visible',
             },
           } as LayerSpecification,
+          paints,
+        ),
+      ),
+      ...indoor2dLayers.map((layer) =>
+        withThemePaint(
+          { ...layer, layout: { ...layer.layout, visibility: 'none' } } as LayerSpecification,
           paints,
         ),
       ),

@@ -25,6 +25,15 @@ import {
   footprints,
   surfaces,
 } from '../apps/web/src/maps/campus/survey.ts';
+import {
+  containsPoint,
+  floorGeoJSON,
+  getIndoorPlan,
+  interiorAnchor,
+  signedArea,
+  toCampusMetres,
+  triangulate,
+} from '../apps/web/src/maps/campus/indoor/registry.ts';
 const root = path.resolve(import.meta.dirname, '..'),
   output = path.join(root, 'output/playwright/campus-survey');
 fs.mkdirSync(output, { recursive: true });
@@ -54,7 +63,281 @@ function check(name, value) {
   checks++;
 }
 const axe = fs.readFileSync(path.join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
+const axeViolations = (page) =>
+  page.evaluate(async () =>
+    (
+      await axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+      })
+    ).violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })),
+  );
+
+async function indoorChecks(page, width, theme) {
+  const viewport = page.locator('.survey-viewport');
+  const rail = page.getByRole('group', { name: '楼层切换' });
+  const search = page.getByRole('searchbox', { name: '搜索校园地点' });
+  const getFloor = (code) => rail.getByRole('button', { name: new RegExp(`^${code} `) });
+  const mode = (name) => page.getByRole('button', { name, exact: true }).click();
+  const open = async () => {
+    if (width > 700) await page.locator('[data-place="sanyuan"]').click();
+    else {
+      await search.fill('三元楼');
+      await search.press('Enter');
+    }
+    await rail.waitFor();
+  };
+  const floor = async (code, expectedMode = '2.5d') => {
+    await page.waitForFunction(
+      ({ code, expectedMode }) => {
+        const view = document.querySelector('.survey-viewport').dataset;
+        return (
+          view.indoorPlace === 'sanyuan' &&
+          view.indoorFloor === code &&
+          view.indoorMode === expectedMode
+        );
+      },
+      { code, expectedMode },
+    );
+    check(
+      `${code} is active in ${expectedMode}`,
+      (await getFloor(code).getAttribute('aria-pressed')) === 'true',
+    );
+  };
+  const screenshot = async (file) => {
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await page.screenshot({ path: path.join(output, file + '.png') });
+  };
+  const hitNamedRoom = async (target, expectedMode) => {
+    // Sample real rendered labels, which supply a stable click target for both
+    // the perspective projection and the native 2D plane.
+    const position = await page.evaluate(
+      (target) => window.campusRenderedRoomLabels?.find(([label]) => label === target)?.slice(1),
+      target,
+    );
+    assert.ok(position, 'expected a rendered label for ' + target);
+    const map = await viewport.boundingBox();
+    const point = { x: map.x + position[0], y: map.y + position[1] };
+    const before = await viewport.getAttribute('data-center');
+    const code = await viewport.getAttribute('data-indoor-floor');
+    const pill = page.locator('.survey-indoor-room');
+    await page.mouse.move(point.x, point.y);
+    await pill.waitFor();
+    check(
+      'room hover shows the complete name and category',
+      (await pill.textContent()).includes(target),
+    );
+    await page.mouse.click(point.x, point.y);
+    await page.locator('.survey-mode').hover();
+    check(
+      'room selection stays visible after mouse leaves',
+      (await pill.textContent()).includes(target),
+    );
+    check(
+      'room inspection keeps the camera still',
+      (await viewport.getAttribute('data-center')) === before,
+    );
+    await floor(code, expectedMode);
+  };
+  const exit = async () => {
+    await rail.waitFor({ state: 'hidden' });
+    check(
+      'exiting clears indoor layers and status',
+      !(await viewport.getAttribute('data-indoor-place')) &&
+        !(await page.locator('.indoor-labels-canvas').isVisible()) &&
+        (await page.locator('.survey-indoor-badge').count()) === 0,
+    );
+  };
+
+  await mode('2.5D');
+  await open();
+  await floor('1F');
+  const z = Number(await viewport.getAttribute('data-zoom'));
+  const pitch = Number(await viewport.getAttribute('data-pitch'));
+  check(
+    `indoor close focus ${width} (${z}, ${pitch})`,
+    z <= (width <= 700 ? 20.2 : 20.6) && (width !== 1440 || z > 19.2) && pitch >= 45 && pitch <= 48,
+  );
+  check(
+    'floors ordered highest to lowest',
+    (await rail.getByRole('button').allTextContents()).join(',') === '4F,3F,1F',
+  );
+  const railBox = await rail.boundingBox();
+  for (const selector of ['.survey-inspector', '.survey-mode', '.survey-tools']) {
+    const box = await page.locator(selector).boundingBox();
+    check(
+      `floor rail is clear of ${selector} at ${width}px`,
+      railBox.x + railBox.width <= box.x ||
+        box.x + box.width <= railBox.x ||
+        railBox.y + railBox.height <= box.y ||
+        box.y + box.height <= railBox.y,
+    );
+  }
+  check('no separate indoor dialog', (await page.getByRole('dialog').count()) === 0);
+  check(
+    'indoor labels use a high-DPI, pointer transparent canvas',
+    await page
+      .locator('.indoor-labels-canvas')
+      .evaluate(
+        (canvas) =>
+          canvas.width === Math.round(canvas.clientWidth * devicePixelRatio) &&
+          getComputedStyle(canvas).pointerEvents === 'none',
+      ),
+  );
+  await page.evaluate(axe);
+  const violations = await axeViolations(page);
+  check(
+    'accessible indoor interface ' + width,
+    violations.length === 0 || (errors.push({ width, theme, violations }), false),
+  );
+
+  if (width === 1440) await screenshot(`indoor-25d-1f-${theme}`);
+  if (width === 1440 && theme === 'light') await hitNamedRoom('大教室1', '2.5d');
+  if (width === 390) await screenshot('indoor-mobile-390-light');
+  if (width > 700) {
+    for (const code of ['3F', '4F', '1F']) {
+      await getFloor(code).hover();
+      await floor(code);
+      await page.locator('.survey-mode').hover();
+      await floor(code);
+      if (width === 1440 && theme === 'light' && code !== '1F')
+        await screenshot(`indoor-25d-${code.toLowerCase()}-light`);
+    }
+    await getFloor('1F').focus();
+    for (const [key, code] of [
+      ['ArrowUp', '3F'],
+      ['Home', '4F'],
+      ['ArrowDown', '3F'],
+      ['End', '1F'],
+    ]) {
+      await page.keyboard.press(key);
+      await floor(code);
+      check(
+        `floor button keeps keyboard focus after ${key}`,
+        await getFloor(code).evaluate((el) => el === document.activeElement),
+      );
+    }
+    await getFloor('3F').click();
+    await floor('3F');
+  } else {
+    for (const code of ['3F', '4F']) {
+      await getFloor(code).tap();
+      await floor(code);
+    }
+  }
+
+  const nonDefault = width > 700 ? '3F' : '4F';
+  await mode('2D');
+  await floor(nonDefault, '2d');
+  check(
+    '2D floor plan keeps the building and stays flat',
+    (await viewport.getAttribute('data-pitch')) === '0.00' &&
+      (await page.locator('#survey-place-name').textContent()) === '三元楼',
+  );
+  if (width === 1440 && theme === 'light') {
+    await screenshot('indoor-2d-3f-light');
+    await hitNamedRoom('语文组一', '2d');
+    await getFloor('1F').hover();
+    await floor('1F', '2d');
+    await screenshot('indoor-2d-1f-light');
+    await getFloor('3F').hover();
+  }
+  await mode('2.5D');
+  await floor(nonDefault);
+  if (width === 1440 && theme === 'dark') {
+    for (const next of ['light', 'dark']) {
+      await page.evaluate((next) => {
+        localStorage.setItem('theme', next);
+        dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: next }));
+      }, next);
+      await page.waitForFunction(
+        (next) => document.querySelector('.survey-viewport').dataset.theme === next,
+        next,
+      );
+      await floor(nonDefault);
+    }
+  }
+  await mode('实验性');
+  await exit();
+  check(
+    'experimental view keeps building detail',
+    (await page.locator('#survey-place-name').textContent()) === '三元楼',
+  );
+  await mode('2.5D');
+  await floor(nonDefault);
+  await page.keyboard.press('Escape');
+  await exit();
+  check(
+    'closing indoor view restores overview pitch',
+    (await viewport.getAttribute('data-pitch')) === '32.00',
+  );
+  await open();
+  await floor('1F');
+  await page.getByRole('button', { name: '关闭地点详情' }).click();
+  await exit();
+  await open();
+  await page.getByRole('button', { name: '校园全景', exact: true }).click();
+  await exit();
+  check('reset closes indoor details', (await page.locator('.survey-inspector').count()) === 0);
+  await open();
+  await search.fill('科学楼');
+  await search.press('Enter');
+  await exit();
+  check(
+    'non-indoor focus retains overview camera',
+    (await viewport.getAttribute('data-pitch')) === '32.00' &&
+      Number(await viewport.getAttribute('data-zoom')) <= 18.8,
+  );
+  await page.getByRole('button', { name: '关闭地点详情' }).click();
+  await search.fill('');
+  if (width < 700) await page.locator('#placesToggle').click();
+  await page.getByRole('button', { name: '校园全景', exact: true }).click();
+}
+
 try {
+  const sanyuan = getIndoorPlan('sanyuan');
+  check(
+    'only floors with source surveys are present',
+    sanyuan.floors.map((f) => f.code).join(',') === '1F,3F,4F',
+  );
+  check('other buildings have no indoor registry entry', !getIndoorPlan('science'));
+  for (const [i, f] of sanyuan.floors.entries()) {
+    assert.equal(f.spaces.length, [30, 30, 27][i]);
+    assert.equal(f.corridors.length, [3, 2, 2][i]);
+    check(
+      `${f.code} preserves deformed room outlines and interior label positions`,
+      [{ ring: f.outline }, ...f.spaces, ...f.corridors].every(
+        ({ ring }) =>
+          containsPoint(ring, interiorAnchor(ring)) &&
+          Math.abs(
+            triangulate(ring).reduce((area, t) => area + signedArea(t), 0) -
+              Math.abs(signedArea(ring)),
+          ) < 1e-6,
+      ),
+    );
+    const geojson = floorGeoJSON(sanyuan.anchor, f);
+    check(
+      `${f.code} renders every plan polygon as a closed GeoJSON ring`,
+      geojson.features.length === 1 + f.spaces.length + f.corridors.length &&
+        geojson.features.every((feature) => {
+          const ring = feature.geometry.coordinates[0];
+          return ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1];
+        }),
+    );
+    const north = (name) => interiorAnchor(f.spaces.find((s) => s.name === name).ring)[1];
+    check(
+      `${f.code} north wing and south lobby are oriented correctly`,
+      north(['小教室', '地理组一', '办公室七'][i]) >= 64 &&
+        north('门厅') < 15 &&
+        north('电梯') < 15,
+    );
+  }
+  check(
+    'indoor plan places its southwest and northeast corners inside campus anchor',
+    JSON.stringify(toCampusMetres(sanyuan.anchor, [0, 0])) === '[-31.75,40.25]' &&
+      JSON.stringify(toCampusMetres(sanyuan.anchor, [31, 80.5])) === '[-0.75,120.75]',
+  );
   for (const f of [
     'apps/web/src/maps/campus.svg',
     'apps/web/src/maps/places.ts',
@@ -307,8 +590,25 @@ try {
       viewport: { width, height },
       reducedMotion: 'reduce',
       hasTouch: width < 700,
+      deviceScaleFactor: width === 390 ? 2 : 1,
     });
     await context.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    if (width === 1440 && theme === 'light') {
+      await context.addInitScript(() => {
+        const drawText = CanvasRenderingContext2D.prototype.fillText;
+        const clear = CanvasRenderingContext2D.prototype.clearRect;
+        CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+          if (this.canvas.classList.contains('indoor-labels-canvas'))
+            window.campusRenderedRoomLabels = [];
+          return clear.apply(this, args);
+        };
+        CanvasRenderingContext2D.prototype.fillText = function (...args) {
+          if (this.canvas.classList.contains('indoor-labels-canvas'))
+            window.campusRenderedRoomLabels.push(args);
+          return drawText.apply(this, args);
+        };
+      });
+    }
     const page = await context.newPage(),
       requests = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -488,8 +788,10 @@ try {
       (await page.locator('#survey-place-name').textContent()) === '政道楼',
     );
     check(
-      'new native camera fits the location',
-      Number(await zoom()) > original && Number(await zoom()) <= 18.8,
+      'new native camera fits the location without an indoor rail',
+      Number(await zoom()) > original &&
+        Number(await zoom()) <= 18.8 &&
+        (await page.getByRole('group', { name: '楼层切换' }).count()) === 0,
     );
     const cameraBefore = await page.locator('.survey-viewport').evaluate((el) => ({
       center: el.dataset.center,
@@ -692,6 +994,7 @@ try {
         (await page.locator('.maplibregl-canvas').count()) === 1,
       );
     }
+    await indoorChecks(page, width, theme);
     await page.setViewportSize({ width: width < 700 ? 700 : 600, height });
     await page.waitForTimeout(100);
     check(
@@ -702,6 +1005,47 @@ try {
     check('native map unmounts', (await page.locator('.maplibregl-canvas').count()) === 0);
     await context.close();
   }
+  const animated = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  animated.on('pageerror', (e) => errors.push(e.message));
+  await animated.goto('http://127.0.0.1:4348/map.html');
+  await animated.waitForSelector('body[data-campus-ready="true"]');
+  await animated.locator('[data-place="sanyuan"]').click();
+  const animatedView = animated.locator('.survey-viewport');
+  await animated.waitForFunction(
+    () => document.querySelector('.survey-viewport').dataset.pitch === '47.00',
+  );
+  await animated.getByRole('button', { name: '4F 四层' }).hover();
+  const labelAlpha = () =>
+    animated
+      .locator('.indoor-labels-canvas')
+      .evaluate((canvas) => canvas.getContext('2d').globalAlpha);
+  // Read after the fade has settled, then sample the following transition
+  // during the actual render loop so slow test runners don't miss it.
+  await animated.waitForFunction(
+    () => document.querySelector('.indoor-labels-canvas').getContext('2d').globalAlpha > 0.8,
+  );
+  await animatedView.evaluate((host) => {
+    const canvas = host.querySelector('.indoor-labels-canvas');
+    const context = canvas.getContext('2d');
+    const draw = context.fillText;
+    window.floorAlpha = [];
+    context.fillText = function (...args) {
+      window.floorAlpha.push(this.globalAlpha);
+      return draw.apply(this, args);
+    };
+  });
+  await animated.getByRole('button', { name: '3F 三层' }).hover();
+  await animated.waitForFunction(
+    () => window.floorAlpha.includes(1) && window.floorAlpha.some((a) => a > 0 && a < 0.8),
+  );
+  check('floor change fades real label frames before settling', (await labelAlpha()) > 0.8);
+  await animated.getByRole('button', { name: '2D', exact: true }).click();
+  await animated.waitForFunction(() => {
+    const data = document.querySelector('.survey-viewport').dataset;
+    return data.pitch === '0.00' && data.indoorFloor === '3F' && data.indoorMode === '2d';
+  });
+  check('animated camera settles flat and preserves the selected floor', true);
+  await animated.close();
   check('no browser runtime errors', errors.length === 0);
 } catch (e) {
   errors.push({ fatal: e.stack, log: log.slice(-1500) });

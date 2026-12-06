@@ -6,6 +6,12 @@ import type { CampusTheme } from '../maps/campus/style';
 import { campusPlaces, campusSources, type Place } from '../maps/campus/catalog';
 import { footprints, boundaryFor } from '../maps/campus/survey';
 import { detailReadings } from '../maps/campus/detail-readings';
+import { getIndoorPlan, lowestFloor } from '../maps/campus/indoor/registry';
+import {
+  spaceCategoryNames,
+  type IndoorFloor,
+  type IndoorSpace,
+} from '../maps/campus/indoor/types';
 import '../../public/css/campus-sidebar.css';
 import './CampusScene.css';
 const categories: Record<string, string> = {
@@ -50,6 +56,60 @@ function Thumbnail({ place }: { place: Place }) {
     </svg>
   );
 }
+function FloorRail({
+  floors,
+  active,
+  onSelectFloor,
+}: {
+  floors: readonly IndoorFloor[];
+  active: IndoorFloor;
+  onSelectFloor: (level: number) => void;
+}) {
+  const ordered = [...floors].sort((a, b) => b.level - a.level);
+  return (
+    <div
+      className="survey-floor-rail"
+      role="group"
+      aria-label="楼层切换"
+      onKeyDown={(e) => {
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+        const buttons = [...e.currentTarget.querySelectorAll('button')];
+        const current = buttons.findIndex((button) => button === e.target);
+        if (current === -1) return;
+        e.preventDefault();
+        const index =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? ordered.length - 1
+              : Math.max(0, Math.min(ordered.length - 1, current + (e.key === 'ArrowUp' ? -1 : 1)));
+        onSelectFloor(ordered[index].level);
+        buttons[index].focus();
+      }}
+    >
+      <span
+        className="survey-floor-active"
+        aria-hidden="true"
+        style={{ transform: `translateY(${ordered.indexOf(active) * 100}%)` }}
+      />
+      {ordered.map((floor) => (
+        <button
+          key={floor.level}
+          type="button"
+          aria-label={`${floor.code} ${floor.name}`}
+          aria-pressed={floor === active}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') onSelectFloor(floor.level);
+          }}
+          onClick={() => onSelectFloor(floor.level)}
+        >
+          {floor.code}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function MapPage() {
   const resolvedTheme = useResolvedTheme();
   const host = useRef<HTMLDivElement>(null),
@@ -66,6 +126,18 @@ export function MapPage() {
     [category, setCategory] = useState('all'),
     [directory, setDirectory] = useState(false),
     [selected, setSelected] = useState<Place | null>(null);
+  const [floorChoice, setFloorChoice] = useState<{ place: string; level: number }>();
+  const [room, setRoom] = useState<IndoorSpace>();
+  const indoorPlan =
+    selected && mapMode !== 'experimental' && state === 'ready'
+      ? getIndoorPlan(selected.id)
+      : undefined;
+  const indoorFloor =
+    indoorPlan &&
+    (indoorPlan.floors.find(
+      (floor) => floorChoice?.place === indoorPlan.placeId && floor.level === floorChoice.level,
+    ) ??
+      lowestFloor(indoorPlan));
   const rows = useMemo(
     () =>
       campusPlaces
@@ -83,11 +155,13 @@ export function MapPage() {
   function select(p: Place, source?: HTMLElement) {
     origin.current = source || host.current;
     setSelected(p);
+    setFloorChoice((choice) => (choice?.place === p.id ? choice : undefined));
     setDirectory(false);
     engine.current?.focus(p.id);
   }
   function close() {
     setSelected(null);
+    setFloorChoice(undefined);
     origin.current?.focus({ preventScroll: true });
   }
   useEffect(() => {
@@ -100,7 +174,7 @@ export function MapPage() {
       delete document.body.dataset.campusReady;
     };
     el.addEventListener('campus-failed', fail);
-    mountCampus(el, (p) => select(p), controller.signal, modeRef.current, themeRef.current)
+    mountCampus(el, select, controller.signal, modeRef.current, themeRef.current, setRoom)
       .then((view) => {
         if (!active) {
           view.destroy();
@@ -129,7 +203,10 @@ export function MapPage() {
   useEffect(() => {
     if (state === 'ready') {
       engine.current?.filter(new Set(rows.map((p) => p.id)));
-      if (selected && !rows.some((p) => p.id === selected.id)) setSelected(null);
+      if (selected && !rows.some((p) => p.id === selected.id)) {
+        setSelected(null);
+        setFloorChoice(undefined);
+      }
     }
   }, [state, rows, selected]);
   useEffect(() => {
@@ -137,6 +214,9 @@ export function MapPage() {
     engine.current?.select(selected?.id);
     if (selected) detail.current?.focus({ preventScroll: true });
   }, [selected, state]);
+  useEffect(() => {
+    if (indoorFloor) engine.current?.floor(indoorFloor.level);
+  }, [indoorFloor, state]);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
@@ -289,7 +369,7 @@ export function MapPage() {
         </div>
       </aside>
       <section
-        className="survey-scene"
+        className={`survey-scene${indoorFloor ? ' has-indoor-view' : ''}`}
         aria-label="苏州中学校园立体地图"
         onPointerDownCapture={() => {
           if (directory && innerWidth < 701) setDirectory(false);
@@ -330,6 +410,32 @@ export function MapPage() {
             </button>
           ))}
         </div>
+        {indoorPlan && indoorFloor && (
+          <>
+            <FloorRail
+              floors={indoorPlan.floors}
+              active={indoorFloor}
+              onSelectFloor={(level) => {
+                if (level === indoorFloor.level) return;
+                setFloorChoice({ place: indoorPlan.placeId, level });
+                engine.current?.floor(level);
+              }}
+            />
+            <div className="survey-indoor-status">
+              <div className="survey-indoor-badge">
+                <strong>{selected?.name}</strong>
+                <span>
+                  {indoorFloor.code} {indoorFloor.name}
+                </span>
+              </div>
+              {room && (
+                <div className="survey-indoor-room" role="status">
+                  {indoorFloor.code} · {room.name} · {spaceCategoryNames[room.category]}
+                </div>
+              )}
+            </div>
+          </>
+        )}
         <div className="survey-tools" role="group" aria-label="地图视野">
           <button type="button" aria-label="放大地图" onClick={() => engine.current?.zoom(1)}>
             ＋
@@ -348,6 +454,7 @@ export function MapPage() {
             aria-label="校园全景"
             onClick={() => {
               setSelected(null);
+              setFloorChoice(undefined);
               engine.current?.reset();
             }}
           >

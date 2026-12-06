@@ -640,3 +640,162 @@
     outline-offset: -2px;
   }
 }
+
+.survey-viewport .indoor-labels-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.survey-floor-rail {
+  --floor-step: 42px;
+  position: absolute;
+  top: 50%;
+  right: 342px;
+  transform: translateY(-50%);
+  display: grid;
+  padding: 4px;
+  border: 1px solid var(--survey-panel-border);
+  border-radius: 22px;
+  background: var(--survey-panel);
+  box-shadow: var(--survey-shadow);
+  backdrop-filter: blur(10px);
+  animation: survey-indoor-in 220ms ease-out both;
+}
+.survey-floor-rail button {
+  z-index: 1;
+  width: 40px;
+  height: var(--floor-step);
+  padding: 0;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--survey-control-ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.survey-floor-rail button[aria-pressed='true'] {
+  color: var(--survey-mode-active-ink);
+}
+.survey-floor-rail button:focus-visible {
+  outline: 2px solid var(--survey-focus);
+  outline-offset: -2px;
+}
+.survey-floor-active {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  height: var(--floor-step);
+  border-radius: 17px;
+  background: var(--survey-mode-active-bg);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.survey-indoor-status {
+  position: absolute;
+  top: 23px;
+  left: 24px;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  max-width: calc(100% - 218px);
+  pointer-events: none;
+}
+.survey-indoor-badge,
+.survey-indoor-room {
+  padding: 7px 12px;
+  border: 1px solid var(--survey-panel-border);
+  border-radius: 16px;
+  background: var(--survey-panel);
+  box-shadow: var(--survey-shadow);
+  color: var(--survey-control-ink);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.survey-indoor-badge {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.survey-indoor-badge strong {
+  color: var(--survey-title);
+}
+.survey-indoor-badge span {
+  border-inline-start: 1px solid var(--survey-panel-border);
+  padding-inline-start: 8px;
+}
+@keyframes survey-indoor-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (max-width: 700px) {
+  .survey-floor-rail {
+    right: 12px;
+    top: 70px;
+    transform: none;
+  }
+  .has-indoor-view .survey-inspector {
+    right: 68px;
+    max-height: 30%;
+    padding: 10px 13px;
+  }
+  .has-indoor-view .survey-inspector h2 {
+    font-size: 18px;
+  }
+  .has-indoor-view .survey-facts {
+    margin: 5px 0;
+  }
+  .has-indoor-view .survey-refocus {
+    margin-top: 4px;
+  }
+  .survey-indoor-status {
+    top: 14px;
+    left: 12px;
+    max-width: calc(100% - 174px);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .survey-floor-rail {
+    right: 345px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .survey-indoor-status {
+    top: 14px;
+  }
+}
+@media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
+  .has-indoor-view .survey-inspector {
+    left: auto;
+    right: 73px;
+    max-height: calc(100% - 78px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .survey-floor-rail {
+    animation: none;
+  }
+  .survey-floor-active {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .survey-floor-rail,
+  .survey-indoor-badge,
+  .survey-indoor-room {
+    border-color: CanvasText;
+  }
+  .survey-floor-rail button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
