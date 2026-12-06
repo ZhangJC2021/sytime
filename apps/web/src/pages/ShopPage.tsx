@@ -95,7 +95,7 @@ export function ShopPage() {
       <main id="main" className="main container">
         <div id="shopBody">
           <Empty title="缺少店铺编号" icon="store">
-            <SiteLink back className="btn" href="/shops.html">
+            <SiteLink back className="btn" href="/shops">
               返回必吃榜
             </SiteLink>
           </Empty>
@@ -104,7 +104,7 @@ export function ShopPage() {
     );
   return (
     <main id="main" className="main container">
-      <SiteLink className="back-link" href="/shops.html">
+      <SiteLink className="back-link" href="/shops">
         <Icon name="arrow-left" />
         返回必吃榜
       </SiteLink>
@@ -431,10 +431,10 @@ function ShopReviewForm({
       if (file && hasImage) body.set('image', file);
       else body.delete('image');
       if (removed || !hasImage) body.set('remove_image', '1');
-      return api(`/api/shops/${shopId}/reviews`, { method: 'POST', body });
+      return api<{ published?: boolean }>(`/api/shops/${shopId}/reviews`, { method: 'POST', body });
     },
-    onSuccess: () => {
-      toast('评价已提交审核，原评价在通过前保持不变');
+    onSuccess: (data) => {
+      toast(data?.published ? '评价已直接发布' : '评价已提交审核，原评价在通过前保持不变');
       onSaved();
     },
     onError: (e) => toast(e.message, 'error'),

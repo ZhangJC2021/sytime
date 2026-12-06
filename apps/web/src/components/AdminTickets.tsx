@@ -1,3 +1,4 @@
+import { stripMarkdown } from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { api, endpoint, formatTime, queryClient } from '../lib/api';
@@ -315,7 +316,7 @@ export function AdminTickets() {
                       <div className="ticket-row__main">
                         <div className="ticket-row__headline">
                           <span className="ticket-row__id">#{t.id}</span>
-                          <SiteLink className="ticket-row__title" href={`/ticket.html?id=${t.id}`}>
+                          <SiteLink className="ticket-row__title" href={`/ticket?id=${t.id}`}>
                             {t.title}
                           </SiteLink>
                         </div>
@@ -333,8 +334,8 @@ export function AdminTickets() {
                         </div>
                         <p className="ticket-row__snippet">
                           {t.last_reply_excerpt
-                            ? `${t.last_reply_by || '回复'}：${t.last_reply_excerpt}`
-                            : t.content}
+                            ? `${t.last_reply_by || '回复'}：${stripMarkdown(t.last_reply_excerpt)}`
+                            : stripMarkdown(t.content)}
                         </p>
                       </div>
                     </th>
@@ -344,7 +345,9 @@ export function AdminTickets() {
                           user={avatarUser(t.author, { id: t.user_id, username: t.username })}
                           size="xs"
                         />
-                        <PersonLink id={t.user_id}>{personLabel(t.author, t.username)}</PersonLink>
+                        <PersonLink id={t.user_id} username={t.author?.username}>
+                          {personLabel(t.author, t.username)}
+                        </PersonLink>
                       </div>
                     </td>
                     <td>
@@ -398,7 +401,7 @@ export function AdminTickets() {
                             认领
                           </button>
                         )}
-                        <SiteLink className="btn btn--sm" href={`/ticket.html?id=${t.id}`}>
+                        <SiteLink className="btn btn--sm" href={`/ticket?id=${t.id}`}>
                           进入
                           <Icon name="arrow-right" />
                         </SiteLink>

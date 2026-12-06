@@ -78,7 +78,7 @@ class AppState(private val appContext: Context) {
     val ssoEvents: SharedFlow<SsoCallbackEvent> = _ssoEvents.asSharedFlow()
 
     val isLoggedIn: Boolean get() = !api.token.isNullOrEmpty()
-    val isStudent: Boolean get() = user["role"].string in setOf("student", "admin", "operator")
+    val isStudent: Boolean get() = user["role"].string in setOf("student", "teacher", "admin", "operator")
     val isStaff: Boolean get() = user["role"].string in setOf("admin", "operator")
     val isOperator: Boolean get() = user["role"].string == "operator"
     val origin: String get() = api.baseUrl

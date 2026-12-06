@@ -416,8 +416,10 @@ function mountShopRoutes(app, db, options) {
     const offset = Number.isInteger(parsedOffset) ? Math.max(0, parsedOffset) : 0;
     // 头衔系统（#10）：评价卡统一用 UI.userLine，需要作者的头像/角色/佩戴头衔
     const reviewQuery = `SELECT r.id, r.rating, r.content, r.guests, r.total_price, r.image_url, r.created_at, r.updated_at,
-      r.user_id, u.username, u.nickname, u.avatar_url, u.role, u.show_role,
-      COALESCE(u.nickname, u.username, '同学') AS author
+      r.user_id,
+      CASE WHEN u.sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source,
+      u.real_name, u.username, u.nickname, u.avatar_url, u.role, u.show_role,
+      COALESCE(NULLIF(CASE WHEN u.sso_subject IS NOT NULL THEN u.real_name ELSE u.username END, ''), NULLIF(u.nickname, ''), '同学') AS author
       FROM shop_reviews r LEFT JOIN users u ON u.id = r.user_id
       WHERE r.shop_id = ?`;
     const rows = query(
@@ -574,7 +576,7 @@ function mountShopRoutes(app, db, options) {
           },
           String(id),
         );
-        c.res = c.json(result, 202);
+        c.res = c.json(result, result.published ? 200 : 202);
       } catch (error) {
         fail(c, error);
       }
@@ -628,7 +630,7 @@ function mountShopRoutes(app, db, options) {
       const existing = query(db, 'SELECT id FROM shops WHERE name=?').get(values.name);
       if (existing) throw new store.ShopError(409, '已有同名店铺', { existing_id: existing.id });
       const request = opt.moderation.submit(c.get('user'), 'shop', values, values.name);
-      c.res = c.json(request, 202);
+      c.res = c.json(request, request.published ? 201 : 202);
     } catch (error) {
       fail(c, error);
     }

@@ -382,7 +382,7 @@ fun AccountAvatarActionButton(
     onNavigate: (AppRoute) -> Unit,
 ) {
     val avatarUrl = if (app.isLoggedIn) app.user["avatar_url"].string else ""
-    val displayName = app.user.text("nickname", app.user.text("username", "我"))
+    val displayName = SytimeLabels.userPrimaryName(app.user, "我")
     val initial = displayName.trim().take(1).ifEmpty { "我" }
     IconButton(
         onClick = { onNavigate(AppRoute.Account) },
@@ -640,7 +640,8 @@ fun PersonRow(
     onClick: (() -> Unit)? = null,
 ) {
     val avatarUrl = user["avatar_url"].string
-    val displayName = user.text("nickname", user.text("username", "同学"))
+    val displayName = SytimeLabels.userPrimaryName(user)
+    val secondaryNickname = SytimeLabels.userSecondaryNickname(user)
     val showRole = user["show_role"].isNull || user["show_role"].flag
     val role = user["role"].string
     val titleObj = if (user["user_title"].isNull) user["title"] else user["user_title"]
@@ -682,12 +683,26 @@ fun PersonRow(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = displayName,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (secondaryNickname.isNotEmpty()) {
+                    Text(
+                        text = secondaryNickname,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,

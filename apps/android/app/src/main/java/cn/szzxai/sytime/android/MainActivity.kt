@@ -188,9 +188,9 @@ fun SytimeRootApp(app: AppState) {
         if (!initialPrefApplied && app.isLoggedIn && !app.user.isNull) {
             initialPrefApplied = true
             when (app.user["default_page"].string) {
-                "map.html" -> selectedTab = MainTab.CAMPUS
-                "recipe.html" -> selectedTab = MainTab.FOOD
-                "wiki.html" -> selectedTab = MainTab.WIKI
+                "/map", "map.html" -> selectedTab = MainTab.CAMPUS
+                "/recipe", "recipe.html" -> selectedTab = MainTab.FOOD
+                "/wiki", "wiki.html" -> selectedTab = MainTab.WIKI
             }
         }
     }

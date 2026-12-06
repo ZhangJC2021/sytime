@@ -1,6 +1,17 @@
-import { atLeast, roleWeights, type Title, type User } from '@sytime/shared';
+import {
+  atLeast,
+  roleWeights,
+  userHandleLabel,
+  userPrimaryName,
+  userProfilePath,
+  userSecondaryNickname,
+  validHandle,
+  type Title,
+  type User,
+} from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState, type FocusEvent } from 'react';
+import { useParams } from '@tanstack/react-router';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { SubmissionHistory } from '../components/Submissions';
 import { AccountManagement } from '../components/AccountManagement';
 import { CollectionsBrowser } from '../components/Collections';
@@ -20,6 +31,7 @@ import { UserLayout } from '../layouts/UserLayout';
 import { api, endpoint, queryClient } from '../lib/api';
 import { RequireLogin, useSession } from '../lib/session';
 import { usePanel } from '../lib/usePanel';
+import { useUrlSearch } from '../lib/useUrlSearch';
 import { prepareImage } from '../lib/imageUpload';
 type OwnedTitle = Omit<Title, 'progress'> & {
   hue: string;
@@ -40,42 +52,93 @@ export function ProfilePage() {
 }
 export function UserPage() {
   const { user } = useSession();
-  const id = Number(new URLSearchParams(location.search).get('id'));
-  if (user?.id === id) {
-    location.replace('/profile.html');
+  const params = useParams({ strict: false }) as { ident?: string };
+  const rawIdent = (params.ident || new URLSearchParams(location.search).get('id') || '').trim();
+  const validIdent = /^(?:@[A-Za-z0-9_-]{1,32}|[1-9]\d*)$/.test(rawIdent);
+  if (
+    validIdent &&
+    user &&
+    ((/^[1-9]\d*$/.test(rawIdent) && Number(rawIdent) === user.id) ||
+      (rawIdent.startsWith('@') &&
+        user.username &&
+        rawIdent.slice(1).toLowerCase() === user.username.toLowerCase()))
+  ) {
+    location.replace('/profile');
     return null;
   }
-  if (!Number.isSafeInteger(id) || id <= 0)
+  if (!validIdent)
     return (
       <main id="main" className="main container">
         <Empty title="用户不存在" />
       </main>
     );
-  return <ProfileContent userId={id} />;
+  return <ProfileContent userIdent={rawIdent} />;
 }
-function ProfileContent({ userId }: { userId?: number }) {
+function ProfileContent({ userIdent }: { userIdent?: string }) {
   const { user: actor } = useSession();
   const toast = useToast();
+  const encodedIdent = userIdent ? encodeURIComponent(userIdent) : '';
   const profile = useQuery(
     endpoint<{ user: User }>(
-      userId ? `/api/users/${userId}/profile` : '/api/user/profile',
-      !userId,
+      userIdent ? `/api/users/${encodedIdent}/profile` : '/api/user/profile',
+      !userIdent,
     ),
   );
-  const publicCollections = useQuery({
-    ...endpoint<{ collections: { id: number }[] }>(`/api/users/${userId}/collections`, false),
-    enabled: !!userId,
-  });
   const user = profile.data?.user;
-  const [panel, setPanel] = usePanel(['home', 'favorites', 'titles', 'manage'], 'home');
-  const [edit, setEdit] = useState<{ field: 'nickname' | 'signature'; value: string } | null>(null);
+  const publicCollections = useQuery({
+    ...endpoint<{ collections: { id: number }[] }>(`/api/users/${user?.id}/collections`, false),
+    enabled: !!userIdent && !!user?.id,
+  });
+  useEffect(() => {
+    if (!userIdent || !user) return;
+    if (actor?.id === user.id) {
+      location.replace('/profile');
+      return;
+    }
+    const canonical = userProfilePath(user);
+    if (location.pathname !== canonical) {
+      history.replaceState(history.state, '', canonical + location.search + location.hash);
+    }
+  }, [actor?.id, user, userIdent]);
+  const [search, updateSearch] = useUrlSearch();
+  const hasSubmissionParam = Boolean(Number(search.submission));
+  const [panel, setPanel] = usePanel(
+    userIdent
+      ? ['home', 'favorites', 'titles', 'manage']
+      : ['home', 'favorites', 'titles', 'submissions'],
+    !userIdent && hasSubmissionParam ? 'submissions' : 'home',
+  );
+  const lastSubmissionRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!userIdent && hasSubmissionParam && lastSubmissionRef.current !== search.submission) {
+      lastSubmissionRef.current = search.submission;
+      if (panel !== 'submissions') setPanel('submissions');
+    } else if (!hasSubmissionParam) {
+      lastSubmissionRef.current = undefined;
+    }
+  }, [userIdent, hasSubmissionParam, search.submission, panel, setPanel]);
+  const [edit, setEdit] = useState<{
+    field: 'nickname' | 'signature' | 'username';
+    value: string;
+  } | null>(null);
+  const [editingHandle, setEditingHandle] = useState(false);
+  const [handleDraft, setHandleDraft] = useState('');
+  const handleInputRef = useRef<HTMLInputElement>(null);
+  const handleCancelRef = useRef(false);
+  useEffect(() => {
+    if (!editingHandle) return;
+    const input = handleInputRef.current;
+    if (!input) return;
+    input.focus();
+    if (input.value) input.select();
+  }, [editingHandle]);
   const [selection, setSelection] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const [preparingAvatar, setPreparingAvatar] = useState(false);
   const titles = useQuery({
     ...endpoint<{ titles: OwnedTitle[]; locked: OwnedTitle[] }>(
-      userId ? `/api/users/${userId}/titles` : '/api/user/titles',
-      !userId,
+      userIdent ? `/api/users/${user?.id}/titles` : '/api/user/titles',
+      !userIdent,
     ),
     enabled: !!user,
   });
@@ -84,9 +147,12 @@ function ProfileContent({ userId }: { userId?: number }) {
   const selected = selection === null ? (equipped ? String(equipped.id) : '') : selection;
   const mutation = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
-      api(path, { method: path.endsWith('/avatar') ? 'POST' : 'PUT', body }),
-    onSuccess: () => {
-      toast('已提交审核或保存设置');
+      api<{ published?: boolean }>(path, {
+        method: path.endsWith('/avatar') ? 'POST' : 'PUT',
+        body,
+      }),
+    onSuccess: (data) => {
+      toast(data?.published ? '已保存并立即生效' : '已提交审核或保存设置');
       queryClient.invalidateQueries({
         predicate: (q) =>
           String(q.queryKey[0]).includes('/profile') || q.queryKey[0] === '/api/user/titles',
@@ -99,6 +165,27 @@ function ProfileContent({ userId }: { userId?: number }) {
     const text = e.currentTarget.textContent?.replace(/\s+/g, ' ').trim() || '';
     if (text !== String(user?.[field] || '')) setEdit({ field, value: text });
     e.currentTarget.textContent = String(user?.[field] || '');
+  }
+  function startEditHandle() {
+    if (userIdent || user?.auth_source !== 'sso') return;
+    handleCancelRef.current = false;
+    setHandleDraft(String(user.username || ''));
+    setEditingHandle(true);
+  }
+  function finishEditHandle() {
+    if (handleCancelRef.current) {
+      handleCancelRef.current = false;
+      return;
+    }
+    const cleaned = handleDraft.replace(/^@+/, '').trim();
+    setEditingHandle(false);
+    const current = String(user?.username || '');
+    if (!cleaned || cleaned === current) return;
+    if (!validHandle(cleaned)) {
+      toast('拾光号须为 3–24 位字母、数字或下划线，且至少包含一个字母', 'error');
+      return;
+    }
+    setEdit({ field: 'username', value: cleaned });
   }
   if (profile.isPending)
     return (
@@ -113,7 +200,7 @@ function ProfileContent({ userId }: { userId?: number }) {
       </main>
     );
   const canManage =
-    !!userId &&
+    !!userIdent &&
     !!actor &&
     actor.id !== user.id &&
     roleWeights[actor.role] > roleWeights[user.role] &&
@@ -122,25 +209,25 @@ function ProfileContent({ userId }: { userId?: number }) {
     profileStatus: {},
     userHero: { hidden: false },
     userNav: { hidden: false },
-    heroNickname:
-      userId || user.auth_source === 'sso'
-        ? {}
-        : {
-            contentEditable: 'plaintext-only',
-            suppressContentEditableWarning: true,
-            onBlur: (e: FocusEvent<HTMLSpanElement>) => blur('nickname', e),
-            onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.currentTarget.blur();
-              }
-              if (e.key === 'Escape') {
-                e.currentTarget.textContent = user.nickname;
-                e.currentTarget.blur();
-              }
-            },
+    heroNickname: userIdent
+      ? {}
+      : {
+          contentEditable: 'plaintext-only',
+          suppressContentEditableWarning: true,
+          onBlur: (e: FocusEvent<HTMLSpanElement>) => blur('nickname', e),
+          onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
+            if (e.key === 'Enter') {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+            if (e.key === 'Escape') {
+              e.currentTarget.textContent = String(user.nickname || '');
+              e.currentTarget.blur();
+            }
           },
-    heroSignature: userId
+        },
+    heroSignature: userIdent
       ? {}
       : {
           contentEditable: 'plaintext-only',
@@ -148,6 +235,7 @@ function ProfileContent({ userId }: { userId?: number }) {
           onBlur: (e: FocusEvent<HTMLSpanElement>) => blur('signature', e),
           onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
             if (e.key === 'Enter') {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               e.preventDefault();
               e.currentTarget.blur();
             }
@@ -189,10 +277,10 @@ function ProfileContent({ userId }: { userId?: number }) {
           body: { title_id: selected ? Number(selected) : null },
         }),
     },
-    favoritesNav: { hidden: !!userId && !publicCollections.data?.collections.length },
+    favoritesNav: { hidden: !!userIdent && !publicCollections.data?.collections.length },
     manageNav: { hidden: !canManage },
   };
-  ['home', 'favorites', 'titles', 'manage'].forEach(
+  ['home', 'favorites', 'titles', 'submissions', 'manage'].forEach(
     (p) =>
       (bind[`view-${p}`] = {
         hidden: panel !== p,
@@ -203,7 +291,7 @@ function ProfileContent({ userId }: { userId?: number }) {
     <Loading />
   ) : (
     <>
-      {!userId && (
+      {!userIdent && (
         <label className="choice">
           <input
             className="choice__input"
@@ -226,7 +314,7 @@ function ProfileContent({ userId }: { userId?: number }) {
             name="wear"
             value={t.id}
             checked={selected === String(t.id)}
-            disabled={!!userId}
+            disabled={!!userIdent}
             onChange={() => setSelection(String(t.id))}
           />
           <span className="choice__body">
@@ -242,12 +330,64 @@ function ProfileContent({ userId }: { userId?: number }) {
       ))}
     </>
   );
+  const primaryName = userPrimaryName(user);
+  const secondaryNick = userIdent ? userSecondaryNickname(user) : String(user.nickname || '');
+  const handleLabel = userHandleLabel(user);
+  const heroDisplayIdSlot: React.ReactNode = userIdent ? (
+    handleLabel
+  ) : user.auth_source === 'sso' ? (
+    editingHandle ? (
+      <span className="profile-hero__id-editor">
+        <span className="profile-hero__id-prefix" aria-hidden="true">
+          @
+        </span>
+        <input
+          ref={handleInputRef}
+          id="heroDisplayIdInput"
+          type="text"
+          className="profile-hero__edit profile-hero__id-input"
+          aria-label="拾光号"
+          value={handleDraft}
+          maxLength={24}
+          placeholder="输入拾光号"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setHandleDraft(e.target.value)}
+          onBlur={finishEditHandle}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+            if (e.key === 'Escape') {
+              handleCancelRef.current = true;
+              setEditingHandle(false);
+            }
+          }}
+        />
+      </span>
+    ) : (
+      <button
+        type="button"
+        className="profile-hero__id profile-hero__id--editable"
+        id="heroDisplayId"
+        aria-label={user.username ? '拾光号，点击修改' : '拾光号，点击设置'}
+        onClick={startEditHandle}
+      >
+        <span>{handleLabel}</span>
+        <Icon name="pencil" className="profile-hero__id-icon" />
+      </button>
+    )
+  ) : handleLabel ? (
+    <p className="profile-hero__id">{handleLabel}</p>
+  ) : null;
   const slots: Record<string, React.ReactNode> = {
     profileStatus: null,
     userStatus: null,
-    heroUsername: user.auth_source === 'sso' ? user.nickname : user.username,
-    heroDisplayId: user.display_id ? `ID：${user.display_id}` : null,
-    heroNickname: user.nickname || '',
+    heroUsername: primaryName,
+    heroDisplayId: heroDisplayIdSlot,
+    heroNickname: secondaryNick,
     heroSignature: String(user.signature || ''),
     heroRole: (
       <>
@@ -257,53 +397,39 @@ function ProfileContent({ userId }: { userId?: number }) {
     ),
     avatarBox: <Avatar user={user} size="xl" />,
     heroAvatar: <Avatar user={user} size="xl" />,
-    'view-home': userId ? (
+    'view-home': userIdent ? (
       <Empty
         icon="compass"
-        title={`${user.nickname || user.username} 的主页`}
+        title={`${primaryName} 的主页`}
         description="公开资料与内容均经过审核。"
       />
     ) : (
       <div className="stack stack--lg">
         <section className="card stack">
           <h2 className="section__title">公开资料</h2>
-          <p className="u-muted">
-            登录用户名：{user.username}。展示 ID 与登录用户名独立，修改需审核后生效。
-          </p>
-          <form
-            className="form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              mutation.mutate({
-                path: '/api/user/display_id',
-                body: { display_id: new FormData(e.currentTarget).get('display_id') },
-              });
-            }}
-          >
-            <label className="field">
-              <span className="field__label">展示 ID</span>
-              <input
-                className="input"
-                name="display_id"
-                required
-                minLength={3}
-                maxLength={24}
-                pattern="[a-zA-Z0-9_]{3,24}"
-                defaultValue={user.display_id}
-              />
-            </label>
-            <button type="submit" className="btn" disabled={mutation.isPending}>
-              提交 ID 修改审核
-            </button>
-          </form>
-          {user.auth_source === 'sso' && (
-            <p className="field__hint">姓名由社盟账号同步：{user.nickname}</p>
+          {user.auth_source === 'sso' ? (
+            <>
+              <p className="field__hint">真实姓名由社盟账号同步：{user.real_name || primaryName}</p>
+              <p className="u-muted">
+                拾光号是你的个人公开标识，在个人主页以 @ 开头展示（未自定义时显示 UID {user.id}
+                ），需为 3–24
+                位字母、数字或下划线且至少包含一个字母。点击上方昵称、拾光号或个性签名可直接编辑，修改经审核后生效。
+              </p>
+            </>
+          ) : (
+            <p className="u-muted">
+              拾光号（登录用户名）：{userHandleLabel(user)}
+              。账号密码登录的账号拾光号保持固定；点击上方昵称或个性签名可编辑并提交审核。
+            </p>
           )}
         </section>
-        <SubmissionHistory />
       </div>
     ),
-    'view-favorites': panel === 'favorites' ? <CollectionsBrowser userId={userId} /> : null,
+    'view-submissions': !userIdent && panel === 'submissions' ? <SubmissionHistory /> : null,
+    'view-favorites':
+      panel === 'favorites' ? (
+        <CollectionsBrowser userId={userIdent ? user.id : undefined} />
+      ) : null,
     titleChoices: titlesContent,
     titlePreview: <TitleBadge title={titleRows.find((t) => String(t.id) === selected)} />,
     titlesLocked: (
@@ -325,58 +451,75 @@ function ProfileContent({ userId }: { userId?: number }) {
     ),
     'view-manage': canManage && panel === 'manage' ? <AccountManagement userId={user.id} /> : null,
   };
-  if (userId) slots['view-titles'] = titlesContent;
+  if (userIdent) slots['view-titles'] = titlesContent;
   return (
     <div
       onClick={(e) => {
         const nav = (e.target as HTMLElement).closest<HTMLElement>('[data-panel]');
         if (nav) {
           e.preventDefault();
-          setPanel(nav.dataset.panel!);
+          const next = nav.dataset.panel!;
+          if (next !== 'submissions' && search.submission) {
+            updateSearch({ submission: undefined });
+          }
+          setPanel(next);
         }
       }}
     >
-      {userId ? (
+      {userIdent ? (
         <UserLayout bind={bind} slots={slots} />
       ) : (
-        <ProfileLayout bind={bind} slots={slots} />
+        <ProfileLayout bind={bind} slots={slots} activePanel={panel} />
       )}
       {edit && (
         <Dialog
-          title={edit.field === 'nickname' ? '保存昵称' : '保存个性签名'}
+          title={
+            edit.field === 'nickname'
+              ? '保存昵称'
+              : edit.field === 'signature'
+                ? '保存个性签名'
+                : '保存拾光号'
+          }
           onClose={() => {
-            const el = document.getElementById(
-              edit.field === 'nickname' ? 'heroNickname' : 'heroSignature',
-            );
-            if (el) el.textContent = String(user[edit.field] || '');
+            if (edit.field === 'nickname' || edit.field === 'signature') {
+              const el = document.getElementById(
+                edit.field === 'nickname' ? 'heroNickname' : 'heroSignature',
+              );
+              if (el) el.textContent = String(user[edit.field] || '');
+            }
             setEdit(null);
           }}
         >
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (edit.field === 'nickname' && !edit.value) {
-                toast('昵称不能为空', 'error');
-                return;
-              }
               mutation.mutate({
                 path: `/api/user/${edit.field}`,
-                body: { [edit.field]: edit.value.slice(0, edit.field === 'nickname' ? 20 : 80) },
+                body: {
+                  [edit.field]:
+                    edit.field === 'username'
+                      ? edit.value
+                      : edit.value.slice(0, edit.field === 'nickname' ? 20 : 200),
+                },
               });
             }}
           >
             <div className="dialog__body">
-              是否保存{edit.field === 'nickname' ? '昵称' : '个性签名'}的修改？
+              {edit.field === 'username'
+                ? `是否将拾光号修改为 @${edit.value}？`
+                : `是否保存${edit.field === 'nickname' ? '昵称' : '个性签名'}的修改？`}
             </div>
             <div className="dialog__foot">
               <button
                 type="button"
                 className="btn"
                 onClick={() => {
-                  const el = document.getElementById(
-                    edit.field === 'nickname' ? 'heroNickname' : 'heroSignature',
-                  );
-                  if (el) el.textContent = String(user[edit.field] || '');
+                  if (edit.field === 'nickname' || edit.field === 'signature') {
+                    const el = document.getElementById(
+                      edit.field === 'nickname' ? 'heroNickname' : 'heroSignature',
+                    );
+                    if (el) el.textContent = String(user[edit.field] || '');
+                  }
                   setEdit(null);
                 }}
               >

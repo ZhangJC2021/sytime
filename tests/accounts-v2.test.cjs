@@ -108,28 +108,45 @@ test('账号与审核：角色、私密审核、通知与会话撤销', async (t
   });
   // Existing student accounts retain their role without an identity application.
   query(db, "UPDATE users SET role='student' WHERE id=?").run(alice.id);
-  await t.test('展示 ID、头像在通过前不改变公开资料；拒绝必须说明原因；禁止自审', async () => {
+  await t.test('昵称、拾光号与头像在通过前不改变公开资料；拒绝必须说明原因；禁止自审', async () => {
     const before = (await api(`/api/users/${alice.id}/profile`)).data.user;
-    const request = await api('/api/user/display_id', {
+    // 本地账号不可修改拾光号（固定为登录用户名）
+    assert.equal(
+      (
+        await api('/api/user/username', {
+          method: 'PUT',
+          token: alice.token,
+          body: { username: 'campus_alice' },
+        })
+      ).status,
+      403,
+    );
+    // 各类账号均可申请修改昵称
+    const request = await api('/api/user/nickname', {
       method: 'PUT',
       token: alice.token,
-      body: { display_id: 'campus_alice' },
+      body: { nickname: '酥糕爱丽丝' },
     });
     assert.equal(request.status, 202);
     assert.equal(
-      (await api(`/api/users/${alice.id}/profile`)).data.user.display_id,
-      before.display_id,
+      (await api(`/api/users/${alice.id}/profile`)).data.user.nickname,
+      before.nickname,
     );
     assert.equal((await decide(admin, request.data.id, 'reject')).status, 422);
     assert.equal((await decide(admin, request.data.id)).status, 200);
     assert.equal(
-      (await api(`/api/users/${alice.id}/profile`)).data.user.display_id,
-      'campus_alice',
+      (await api(`/api/users/${alice.id}/profile`)).data.user.nickname,
+      '酥糕爱丽丝',
     );
-    const self = await api('/api/user/display_id', {
+    // 支持通过 @拾光号 查询公开主页（忽略大小写）
+    const byHandle = await api(`/api/users/@${alice.username.toUpperCase()}/profile`);
+    assert.equal(byHandle.status, 200);
+    assert.equal(byHandle.data.user.id, alice.id);
+    assert.equal(byHandle.data.user.nickname, '酥糕爱丽丝');
+    const self = await api('/api/user/nickname', {
       method: 'PUT',
       token: admin.token,
-      body: { display_id: 'my_admin' },
+      body: { nickname: '管理小王' },
     });
     assert.equal((await decide(admin, self.data.id)).status, 403);
     const buffer = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#f00' } })
@@ -424,7 +441,7 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
     (m) => m.title === '有新的菜品评价待审核',
   );
   assert.equal(pending.read, false);
-  assert.equal(pending.target.url, `/admin.html?request=${submit.data.id}#reviews`);
+  assert.equal(pending.target.url, `/admin?request=${submit.data.id}#reviews`);
   const approved = await decide(admin, submit.data.id);
   assert.equal(approved.status, 200);
   const reviewId = approved.data.published_id;
@@ -443,7 +460,7 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
     (m) => m.title === '菜品评价已通过',
   );
   assert.equal(result.read, false, 'new result remains unread until opened');
-  assert.equal(result.target.url, `/dish.html?id=${dishId}&review=${reviewId}#review-${reviewId}`);
+  assert.equal(result.target.url, `/dish?id=${dishId}&review=${reviewId}#review-${reviewId}`);
   // Push the review past the first page and ensure focus lookup keeps strict resource scoping.
   const seedReview = query(
     db,
@@ -466,11 +483,29 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
   const rejected = (await api('/api/messages', { token: student.token })).data.messages.find(
     (m) => m.title === '菜品评价未通过',
   );
-  assert.equal(rejected.target.url, `/profile.html?submission=${second.data.id}#home`);
+  assert.equal(rejected.target.url, `/profile?submission=${second.data.id}#submissions`);
   const detail = (await api(`/api/user/submissions?id=${second.data.id}`, { token: student.token }))
     .data;
   assert.equal(detail.total, 1);
   assert.equal(detail.requests[0].summary, '拒绝后仅作者可见的原评论');
+  assert.equal(detail.requests[0].preview.detail, '拒绝后仅作者可见的原评论');
+  assert.equal(detail.status_counts.rejected, 1);
+  const filteredRejected = (
+    await api('/api/user/submissions?status=rejected&kind=dish_review&q=原评论', {
+      token: student.token,
+    })
+  ).data;
+  assert.equal(filteredRejected.total, 1);
+  assert.equal(filteredRejected.requests[0].id, second.data.id);
+  const singleDetail = await api(`/api/user/submissions/${second.data.id}`, {
+    token: student.token,
+  });
+  assert.equal(singleDetail.status, 200);
+  assert.equal(singleDetail.data.request.payload.comment, '拒绝后仅作者可见的原评论');
+  assert.equal(
+    (await api(`/api/user/submissions/${second.data.id}`, { token: stranger.token })).status,
+    404,
+  );
   assert.equal(
     (await api(`/api/user/submissions?id=${second.data.id}`, { token: stranger.token })).data.total,
     0,
@@ -512,7 +547,7 @@ test('审核通知定位评论，处理后的待办全员已读，拒绝详情�
     (m) => m.title === '工单收到回复',
   );
   assert.equal(reply.read, false);
-  assert.equal(reply.target.url, `/ticket.html?id=${ticket.data.ticket.id}`);
+  assert.equal(reply.target.url, `/ticket?id=${ticket.data.ticket.id}`);
   // Upgrade the previous unlinked notification format without treating a result as read.
   const legacyTime = Math.floor(Date.now() / 1000) - 120;
   query(db, 'UPDATE moderation_requests SET created_at=?,reviewed_at=? WHERE id=?').run(
@@ -620,4 +655,214 @@ test('管理审计：头衔、公告、通知、横幅和 Wiki 精确记账并�
   assert.equal((await write('/api/admin/notifications', 'POST', { title: '回滚通知', body: '正文' })).status, 500);
   assert.equal(query(db, "SELECT id FROM messages WHERE title='回滚通知'").get(), undefined);
   assert.equal(query(db, 'SELECT count(*) n FROM account_audit').get().n, before);
+});
+
+test('教师角色：仅运营者可新建，账号密码登录、自动授予师者头衔且权限同学生', async (t) => {
+  const { api, account, decide } = await fixture(t);
+  const op = await account('teacher_op', 'operator');
+  const admin = await account('teacher_admin', 'admin');
+  const student = await account('teacher_student', 'student');
+
+  // 非运营者（管理员/学生/未登录）无法新建教师账号
+  for (const actor of [admin, student, { token: '' }]) {
+    const res = await api('/api/admin/users', {
+      method: 'POST',
+      token: actor.token || undefined,
+      body: { username: 'zhang_laoshi', nickname: '张老师', password: PASSWORD, role: 'teacher' },
+    });
+    assert.equal(res.status, actor.token ? 403 : 401);
+  }
+  // 运营者也无法借此接口创建非 teacher 角色
+  assert.equal(
+    (
+      await api('/api/admin/users', {
+        method: 'POST',
+        token: op.token,
+        body: { username: 'bad_op', nickname: '假运营', password: PASSWORD, role: 'operator' },
+      })
+    ).status,
+    403,
+  );
+
+  // 运营者成功新建教师账号
+  const created = await api('/api/admin/users', {
+    method: 'POST',
+    token: op.token,
+    body: { username: 'zhang_laoshi', nickname: '张老师', password: PASSWORD },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.user.role, 'teacher');
+  assert.equal(created.data.user.auth_source, 'local');
+  assert.ok(
+    created.data.user.titles.some((item) => item.name === '师者'),
+    '新建教师账号自动授予师者头衔',
+  );
+
+  // 重名拒绝
+  assert.equal(
+    (
+      await api('/api/admin/users', {
+        method: 'POST',
+        token: op.token,
+        body: { username: 'ZHANG_LAOSHI', nickname: '重名老师', password: PASSWORD },
+      })
+    ).status,
+    409,
+  );
+
+  // 教师通过账号密码登录
+  const login = await api('/api/login', {
+    method: 'POST',
+    body: { username: 'zhang_laoshi', password: PASSWORD },
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  assert.equal(login.data.user.role, 'teacher');
+  assert.equal(login.data.user.auth_source, 'local');
+  const teacherToken = login.data.token;
+
+  // 拥有师者头衔且可佩戴
+  const titles = await api('/api/user/titles', { token: teacherToken });
+  assert.equal(titles.status, 200);
+  const mentor = titles.data.titles.find((item) => item.name === '师者');
+  assert.ok(mentor, '个人头衔列表包含师者');
+  assert.equal(
+    (await api('/api/user/title', { method: 'PUT', token: teacherToken, body: { title_id: mentor.id } }))
+      .status,
+    200,
+  );
+
+  // 权限同学生：可推荐店铺、创建公开收藏夹、提交 Wiki，但无权访问管理后台
+  const meta = await api('/api/shops/meta', { token: teacherToken });
+  assert.equal(meta.data.can_create, true);
+  assert.equal(meta.data.can_interact, true);
+  const shopSub = await api('/api/shops', {
+    method: 'POST',
+    token: teacherToken,
+    body: { ...SHOP, name: '教师推荐面馆' },
+  });
+  assert.equal(shopSub.status, 202, JSON.stringify(shopSub.data));
+  const approvedShop = await decide(admin, shopSub.data.id);
+  assert.equal(approvedShop.status, 200, JSON.stringify(approvedShop.data));
+  const shopId = approvedShop.data.published_id;
+  assert.equal(
+    (await api(`/api/shops/${shopId}/like`, { method: 'POST', token: teacherToken })).data.liked,
+    true,
+  );
+  const col = await api('/api/collections', {
+    method: 'POST',
+    token: teacherToken,
+    body: { section: 'shops', name: '老师推荐', is_public: 1 },
+  });
+  assert.equal(col.status, 201);
+  assert.equal((await api('/api/admin/users', { token: teacherToken })).status, 403);
+  assert.equal((await api('/api/admin/audit', { token: teacherToken })).status, 403);
+
+  // 操作记录包含创建教师账号
+  const auditRes = await api('/api/admin/audit?category=accounts&limit=20', { token: op.token });
+  assert.ok(
+    auditRes.data.events.some(
+      (ev) => ev.action === 'teacher.created' && ev.target_id === created.data.user.id,
+    ),
+    '操作记录记录教师账号创建',
+  );
+});
+
+test('运营者提交资料修改、菜品评价、店铺推荐与店铺评价均直接生效，无需审核', async (t) => {
+  const f = await fixture(t);
+  const { api, db, account } = f;
+  const operator = await account('direct_op', 'operator');
+
+  const opNick = await api('/api/user/nickname', {
+    method: 'PUT',
+    token: operator.token,
+    body: { nickname: '直发运营者' },
+  });
+  assert.equal(opNick.status, 200);
+  assert.equal(opNick.data.published, true);
+  assert.equal(
+    (await api(`/api/users/${operator.id}/profile`)).data.user.nickname,
+    '直发运营者',
+  );
+
+  const opSig = await api('/api/user/signature', {
+    method: 'PUT',
+    token: operator.token,
+    body: { signature: '运营者签名立即生效' },
+  });
+  assert.equal(opSig.status, 200);
+  assert.equal(opSig.data.published, true);
+  assert.equal(
+    (await api(`/api/users/${operator.id}/profile`)).data.user.signature,
+    '运营者签名立即生效',
+  );
+
+  const buffer = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#0a0' } })
+    .png()
+    .toBuffer();
+  const form = new FormData();
+  form.set('avatar', new Blob([buffer], { type: 'image/png' }), 'avatar.png');
+  const opAvatar = await api('/api/user/avatar', {
+    method: 'POST',
+    token: operator.token,
+    body: form,
+  });
+  assert.equal(opAvatar.status, 200);
+  assert.equal(opAvatar.data.published, true);
+  assert.match(
+    (await api(`/api/users/${operator.id}/profile`)).data.user.avatar_url,
+    /^\/uploads\/approved\//,
+  );
+
+  query(
+    db,
+    "INSERT INTO dishes(name,name_key,initial,pinyin,pinyin_initials,sort_key,created_at) VALUES('运营者测试菜','运营者测试菜','Y','yunyingzheceshicai','yyzcsc','yunyingzheceshicai',unixepoch())",
+  ).run();
+  const dishId = query(db, 'SELECT id FROM dishes').get().id;
+  const opDishReview = await api('/api/recipes', {
+    method: 'POST',
+    token: operator.token,
+    body: { dish_id: dishId, rating: 5, comment: '运营者直发菜品评价' },
+  });
+  assert.equal(opDishReview.status, 201);
+  assert.equal(opDishReview.data.published, true);
+  const dishReviews = (await api(`/api/dishes/${dishId}/reviews`)).data.reviews;
+  assert.ok(dishReviews.some((r) => r.comment === '运营者直发菜品评价'));
+
+  const opShop = await api('/api/shops', {
+    method: 'POST',
+    token: operator.token,
+    body: {
+      name: '运营者直发面馆',
+      address: '十梓街 88 号',
+      type: '面馆',
+      lat: 31.3004,
+      lng: 120.6226,
+      campus_distance_m: 300,
+      campus_walk_min: 5,
+      metro_station: '乐桥',
+      metro_exit: '3 号口',
+      metro_distance_m: 400,
+      metro_walk_min: 6,
+    },
+  });
+  assert.equal(opShop.status, 201);
+  assert.equal(opShop.data.published, true);
+  assert.ok(opShop.data.published_id > 0);
+
+  const opShopReview = await api(`/api/shops/${opShop.data.published_id}/reviews`, {
+    method: 'POST',
+    token: operator.token,
+    body: { rating: 5, content: '运营者直发店铺评价' },
+  });
+  assert.equal(opShopReview.status, 200);
+  assert.equal(opShopReview.data.published, true);
+  const shopReviews = (await api(`/api/shops/${opShop.data.published_id}/reviews`)).data.reviews;
+  assert.ok(shopReviews.some((r) => r.content === '运营者直发店铺评价'));
+
+  assert.equal(
+    query(db, "SELECT count(*) n FROM moderation_requests WHERE user_id=? AND status='pending'").get(
+      operator.id,
+    ).n,
+    0,
+  );
 });

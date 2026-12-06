@@ -273,6 +273,24 @@ function deleteTitle(db, id) {
   query(db, 'DELETE FROM titles WHERE id = ?').run(id);
   return { title: current, removed: held };
 }
+function grantMentorTitle(db, userId, grantedBy) {
+  const title =
+    query(
+      db,
+      "SELECT * FROM titles WHERE key = 'mentor' OR (name = '师者' AND owner_user_id IS NULL) ORDER BY CASE WHEN key = 'mentor' THEN 0 ELSE 1 END LIMIT 1",
+    ).get() || null;
+  if (!title) return { title: null, granted: false };
+  if (
+    query(db, 'SELECT id FROM user_titles WHERE user_id = ? AND title_id = ?').get(userId, title.id)
+  ) {
+    return { title: title, granted: false };
+  }
+  query(
+    db,
+    'INSERT OR IGNORE INTO user_titles (user_id, title_id, granted_by) VALUES (?, ?, ?)',
+  ).run(userId, title.id, grantedBy === undefined ? null : grantedBy);
+  return { title: title, granted: true };
+}
 function grantTitle(db, userId, titleId, grantedBy) {
   const title = catalogById(db, titleId);
   if (!title) throw titleError(404, 'head title not found');
@@ -416,6 +434,7 @@ module.exports = {
   createExclusiveTitle,
   updateTitle,
   deleteTitle,
+  grantMentorTitle,
   grantTitle,
   revokeTitle,
   setEquippedTitle,

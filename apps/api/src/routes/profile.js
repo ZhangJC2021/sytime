@@ -1,5 +1,7 @@
 const { query } = require('../../../../packages/db/src/client.ts');
+const { normalizeDefaultPage } = require('../../../../packages/shared/src/index.ts');
 const { normalizeShopSorting } = require('../../../../packages/shared/src/shopSort.ts');
+const { resolveUserByIdent } = require('../domain/accounts/security');
 
 const { equippedTitle: equippedTitleOf, ownedTitles } = require('../domain/titles/store');
 
@@ -8,7 +10,7 @@ module.exports = function mountProfileRoutes(app, services) {
   app.get('/api/user/profile', requireLogin, function (c) {
     const user = query(
       db,
-      "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source, (sso_subject IS NOT NULL AND sso_profile_synced_at IS NULL) AS sso_sync_required, id, display_id, username, nickname, avatar_url, signature, role, default_page, default_floor, recipe_default_view, shop_default_sort, shop_default_order, shop_default_type, shop_layout, shop_layout_mode, default_collection_shops, collection_default_public, show_role, status FROM users WHERE id = ?",
+      "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source, (sso_subject IS NOT NULL AND sso_profile_synced_at IS NULL) AS sso_sync_required, id, real_name, username, nickname, avatar_url, signature, role, default_page, default_floor, recipe_default_view, shop_default_sort, shop_default_order, shop_default_type, shop_layout, shop_layout_mode, default_collection_shops, collection_default_public, show_role, status FROM users WHERE id = ?",
     ).get(c.get('user').id);
     if (!user) {
       c.res = c.json({ error: 'user not found' }, 404);
@@ -16,34 +18,44 @@ module.exports = function mountProfileRoutes(app, services) {
     }
     c.res = c.json({
       user: Object.assign({}, user, {
+        real_name: user.real_name || '',
+        username: user.username || null,
+        nickname: user.nickname || '',
+        default_page: normalizeDefaultPage(user.default_page),
         title: equippedTitleOf(db, c.get('user').id),
       }),
     });
   });
   app.get('/api/users/:id/profile', function (c) {
-    const id = parseInt(c.req.param().id, 10);
-    if (isNaN(id)) {
+    const found = resolveUserByIdent(db, c.req.param().id);
+    if (!found) {
       c.res = c.json({ error: 'user not found' }, 404);
       return;
     }
     const user = query(
       db,
-      "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source, id, display_id, username, nickname, avatar_url, signature, role, show_role, status FROM users WHERE id = ?",
-    ).get(id);
+      "SELECT CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END auth_source, id, real_name, username, nickname, avatar_url, signature, role, show_role, status FROM users WHERE id = ?",
+    ).get(found.id);
     if (!user) {
       c.res = c.json({ error: 'user not found' }, 404);
       return;
     }
-    c.res = c.json({ user: Object.assign({}, user, { title: equippedTitleOf(db, id) }) });
+    c.res = c.json({
+      user: Object.assign({}, user, {
+        real_name: user.real_name || '',
+        username: user.username || null,
+        nickname: user.nickname || '',
+        title: equippedTitleOf(db, found.id),
+      }),
+    });
   });
   app.get('/api/users/:id/titles', function (c) {
-    const id = parseInt(c.req.param().id, 10);
-    const exists = !isNaN(id) && query(db, 'SELECT id FROM users WHERE id = ?').get(id);
-    if (!exists) {
+    const found = resolveUserByIdent(db, c.req.param().id);
+    if (!found) {
       c.res = c.json({ error: 'user not found' }, 404);
       return;
     }
-    const titles = ownedTitles(db, id).map(function (t) {
+    const titles = ownedTitles(db, found.id).map(function (t) {
       return {
         id: t.id,
         name: t.name,
@@ -65,7 +77,6 @@ module.exports = function mountProfileRoutes(app, services) {
       c.res = c.json({ error: 'user not found' }, 404);
       return;
     }
-    const allowedPages = ['index.html', 'map.html', 'recipe.html'];
     let collectionDefaultPublic = current.collection_default_public;
     if (body.collection_default_public !== undefined) {
       if (body.collection_default_public !== 0 && body.collection_default_public !== 1) {
@@ -74,10 +85,9 @@ module.exports = function mountProfileRoutes(app, services) {
       }
       collectionDefaultPublic = body.collection_default_public;
     }
-    let defaultPage = current.default_page;
+    let defaultPage = normalizeDefaultPage(current.default_page);
     if (body.default_page !== undefined) {
-      defaultPage =
-        allowedPages.indexOf(body.default_page) === -1 ? 'index.html' : body.default_page;
+      defaultPage = normalizeDefaultPage(body.default_page);
     }
     let defaultFloor = current.default_floor;
     if (body.default_floor !== undefined) {

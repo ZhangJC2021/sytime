@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, endpoint, formValues, queryClient, formatTime } from '../lib/api';
-import { Confirm, Empty, ErrorState, Field, Loading, Submit, useToast } from './ui';
+import { Confirm, Empty, ErrorState, Field, Loading, Submit, UserName, useToast } from './ui';
 import { PersonLink } from './PersonLink';
 import { SiteLink } from './SiteLink';
 import type { WikiDirectory, WikiEntry, WikiFolder, WikiRevision } from '../pages/WikiPage';
@@ -185,7 +185,7 @@ export function WikiManagement() {
             ) : (
               current && (
                 <>
-                  <SiteLink href={`/wiki.html?id=${current.id}`}>阅读「{current.title}」</SiteLink>
+                  <SiteLink href={`/wiki?id=${current.id}`}>阅读「{current.title}」</SiteLink>
                   {current.auto_locked && (
                     <p className="callout">
                       该词条存在待审核修改。手动锁定期间可拒绝申请，通过前须先解除手动锁定。
@@ -264,11 +264,14 @@ export function WikiManagement() {
                     history.data?.revisions.map((r) => (
                       <article className="submission-row" key={r.id}>
                         <div>
-                          <SiteLink href={`/wiki.html?id=${selected}&revision=${r.id}`}>
+                          <SiteLink href={`/wiki?id=${selected}&revision=${r.id}`}>
                             版本 #{r.id} · {formatTime(r.created_at)}
                           </SiteLink>
                           <p>
-                            <PersonLink id={r.user_id}>{r.nickname}</PersonLink> · {r.summary}
+                            <PersonLink id={r.user_id} username={r.username}>
+                              <UserName user={r} />
+                            </PersonLink>{' '}
+                            · {r.summary}
                           </p>
                         </div>
                         <button

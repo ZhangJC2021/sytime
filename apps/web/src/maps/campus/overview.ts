@@ -1,18 +1,13 @@
 import type { FeatureCollection, Geometry, Polygon as GeoPolygon } from 'geojson';
 import clipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
-import { scanOrigin, type PlanPoint, type Properties, type SurveyFeature } from './model';
+import { type PlanPoint, type Properties, type SurveyFeature } from './model';
 import { campusData } from './survey';
-
-// True east/north axes all the way through the planar overlay. Units are metres at campus scale.
-const metres = [0.00001049872108, 0.00000901499102];
-const toMetres = ([x, y]: number[]): PlanPoint => [
-  (x - scanOrigin[0]) / metres[0],
-  (y - scanOrigin[1]) / metres[1],
-];
-const toMap = ([x, y]: PlanPoint): PlanPoint => [
-  scanOrigin[0] + x * metres[0],
-  scanOrigin[1] + y * metres[1],
-];
+import {
+  fromOverviewPlan as toMap,
+  overviewGates,
+  overviewRoutes,
+  toOverviewPlan as toMetres,
+} from './overview-plan';
 
 function rectangle(w: number, s: number, e: number, n: number): Polygon {
   return [
@@ -57,17 +52,13 @@ function squareWalls(ring: Ring): Ring {
 }
 
 function roadPolygons(publicStreet: boolean): MultiPolygon {
-  return campusData.features.flatMap(({ geometry, properties }) => {
-    const { kind, width } = properties;
-    if (publicStreet ? kind !== 'street' : kind !== 'path' && kind !== 'walk') return [];
-    if (geometry.type === 'Polygon') return [geometry.coordinates.map((r) => r.map(toMetres))];
-    if (geometry.type !== 'LineString' || !width) return [];
-    const points = geometry.coordinates.map(toMetres);
+  return overviewRoutes.flatMap(({ points, width, street }) => {
+    if (Boolean(street) !== publicStreet) return [];
     const radius = width / 2;
     const joints = points.map(([x, y]): Polygon => [
-      Array.from({ length: 16 }, (_, i): PlanPoint => [
-        x + radius * Math.cos((i * Math.PI) / 8),
-        y + radius * Math.sin((i * Math.PI) / 8),
+      Array.from({ length: 32 }, (_, i): PlanPoint => [
+        x + radius * Math.cos((i * Math.PI) / 16),
+        y + radius * Math.sin((i * Math.PI) / 16),
       ]),
     ]);
     return points
@@ -90,8 +81,31 @@ function roadPolygons(publicStreet: boolean): MultiPolygon {
   });
 }
 
+// Merge near-coincident wall positions before uniting the wings. A shared wall
+// should not become a thin step just because its traces came from different roofs.
+function alignWalls(polygons: Polygon[]): Polygon[] {
+  const snap = ([0, 1] as const).map((axis) => {
+    const positions = [...new Set(polygons.flatMap(([ring]) => ring.map((p) => p[axis])))].sort(
+      (a, b) => a - b,
+    );
+    const groups: number[][] = [];
+    for (const n of positions) {
+      const group = groups.at(-1);
+      if (group && n - group[0] <= 1.5) group.push(n);
+      else groups.push([n]);
+    }
+    return new Map(
+      groups.flatMap((group) => {
+        const shared = Math.round((group[0] + group.at(-1)!) * 2) / 4;
+        return group.map((n) => [n, shared] as const);
+      }),
+    );
+  });
+  return polygons.map(([ring]) => [ring.map(([x, y]) => [snap[0].get(x)!, snap[1].get(y)!])]);
+}
+
 // Cover road cuts with orthogonal rectangles. A cut against the exact diagonal line would
-// reintroduce diagonal walls. Only roads that actually touch the footprint can cause a cut.
+// reintroduce walls off the campus axes. Only roads that actually touch the footprint can cause a cut.
 function roadClearance(building: MultiPolygon): MultiPolygon {
   const overlap = clipping.intersection(building, roads);
   return overlap.flatMap(([ring]) => {
@@ -116,7 +130,8 @@ const roads = clipping.union(streets, paths);
 const buildings = new Map<string, Polygon[]>();
 for (const { properties, geometry } of campusData.features) {
   const { place, kind } = properties;
-  if (!place || kind !== 'building' || geometry.type !== 'Polygon') continue;
+  if (!place || overviewGates.has(place) || kind !== 'building' || geometry.type !== 'Polygon')
+    continue;
   const squared = squareWalls(geometry.coordinates[0].map(toMetres));
   if (squared.length < 4) continue;
   const group = buildings.get(place) ?? [];
@@ -124,11 +139,21 @@ for (const { properties, geometry } of campusData.features) {
   buildings.set(place, group);
 }
 
-// The full gate spans the walkway. Keep two masonry blocks north of the junction in plan.
-buildings.set('zhide', [
-  rectangle(-89.25, 28.75, -86.75, 30.25),
-  rectangle(-81, 28.75, -78.5, 30.25),
+// The two Red Halls share a frontage across the central avenue.
+const halls = ['west-red', 'east-red'];
+const alignedHalls = alignWalls(halls.map((id) => buildings.get(id)![0]));
+halls.forEach((id, i) => buildings.set(id, [alignedHalls[i]]));
+for (const [id, polygons] of buildings) buildings.set(id, alignWalls(polygons));
+
+// These ranges border the south avenue. Use whole wings set back from the
+// avenue and adjacent courtyards, rather than retaining the narrow cutoffs.
+buildings.set('panshui', [
+  rectangle(-79, -277, -46.5, -263.5),
+  rectangle(-54, -315, -38, -273),
+  rectangle(-79, -315, -38, -296),
+  rectangle(-79, -297, -71.5, -284.5),
 ]);
+buildings.set('daomeng', [rectangle(-79, -221.5, -28, -212.5), rectangle(-44, -231, -28, -221.5)]);
 
 export const overviewHeight = 6;
 // Building colors from the YourTJ-Hub map palette.
@@ -137,11 +162,6 @@ const buildingPalette: Record<string, string> = {
   panshui: '#e8c990',
   caiqin: '#c5cddb',
   gym: '#e4b89e',
-  'east-gate': '#d6d8cf',
-  'north-gate': '#d6d8cf',
-  'south-gate': '#d6d8cf',
-  'weichang-gate': '#d6d8cf',
-  zhide: '#d6d8cf',
 };
 function area(ring: Ring) {
   return Math.abs(
@@ -178,15 +198,22 @@ const pondPlans = new Map<string, Ring[]>([
     'bixia',
     [
       [
-        [-144, -86],
-        [-132, -83],
-        [-102, -81],
-        [-94, -86],
-        [-95, -97],
-        [-104, -108],
-        [-141, -110],
-        [-144, -104],
+        [-148, -79],
+        [-136, -76],
+        [-106, -75],
+        [-100, -79],
+        [-101, -90],
+        [-110, -101],
+        [-144, -101.5],
+        [-148, -95],
       ],
+    ],
+  ],
+  [
+    'panchi',
+    [
+      rectangle(-79, -253.5, -62, -230)[0].slice(0, -1),
+      rectangle(-57, -253.5, -32, -230)[0].slice(0, -1),
     ],
   ],
 ]);
@@ -207,16 +234,28 @@ for (const feature of campusData.features) {
   const { kind, place } = feature.properties;
   if (!retainedKinds.has(kind) || (kind === 'water' && place && pondPlans.has(place))) continue;
   if (kind === 'garden' && place !== 'daoshan') continue;
+  const lawnBounds =
+    place === 'west-lawn' ? [-141, -96] : place === 'east-lawn' ? [-74, -26] : undefined;
+  if (kind === 'green' && lawnBounds) {
+    simplified.push({
+      ...feature,
+      geometry: {
+        type: 'Polygon',
+        coordinates: [rectangle(lawnBounds[0], 34.25, lawnBounds[1], 65.5)[0].map(toMap)],
+      },
+    });
+    continue;
+  }
   if (kind === 'garden' && place === 'daoshan') {
     const hill: Ring = [
-      [-143, -49],
-      [-128, -37],
-      [-105, -37],
-      [-73, -49],
-      [-77, -64],
-      [-98, -74],
-      [-132, -75],
-      [-144, -64],
+      [-144, -42],
+      [-131, -34],
+      [-108, -34],
+      [-88, -44],
+      [-89, -56],
+      [-103, -65.5],
+      [-137, -65],
+      [-146, -56],
     ];
     simplified.push({
       ...feature,
@@ -250,6 +289,40 @@ export const overviewRoadSurface: FeatureCollection<GeoPolygon, Properties> = {
     geometry: { type: 'Polygon', coordinates: rings.map((ring) => ring.map(toMap)) },
     properties: { kind },
   })),
+};
+export const overviewCenters = new Map(
+  campusData.features.flatMap(
+    ({ geometry, properties: { kind, place } }): [string, PlanPoint][] => {
+      if (kind !== 'place' || !place || geometry.type !== 'Point') return [];
+      const gate = overviewGates.get(place);
+      return [[place, gate ? toMap(gate) : (geometry.coordinates as PlanPoint)]];
+    },
+  ),
+);
+export const overviewLabels: FeatureCollection<Geometry, Properties> = {
+  type: 'FeatureCollection',
+  features: [
+    ...Array.from(overviewCenters, ([place, coordinates]): SurveyFeature => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates },
+      properties: {
+        kind: 'place',
+        place,
+        ...(overviewGates.has(place) ? { barrier: 'gate' } : {}),
+      },
+    })),
+    ...overviewRoutes.flatMap(({ name, points }): SurveyFeature[] =>
+      name
+        ? [
+            {
+              type: 'Feature',
+              geometry: { type: 'LineString', coordinates: points.map(toMap) },
+              properties: { kind: 'road-name', name },
+            },
+          ]
+        : [],
+    ),
+  ],
 };
 export function overviewBoundary(id: string) {
   return simplified.filter((f) => f.geometry.type === 'Polygon' && f.properties.place === id);

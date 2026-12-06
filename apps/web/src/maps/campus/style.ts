@@ -6,7 +6,8 @@ import type {
   ExpressionSpecification,
 } from 'maplibre-gl';
 import { campusData } from './survey';
-import { overviewData, overviewHeight, overviewRoadSurface } from './overview';
+import { overviewData, overviewHeight, overviewLabels, overviewRoadSurface } from './overview';
+import { indoorPalette } from './indoor/palette';
 
 export type CampusTheme = 'light' | 'dark';
 
@@ -168,7 +169,7 @@ function withThemePaint(
 
 export function applyStyleTheme(map: MapLibreMap, theme: CampusTheme) {
   map.setLight(lightForTheme(theme));
-  const paints = paintForTheme(theme);
+  const paints = { ...paintForTheme(theme), ...indoorPaint(theme) };
   for (const [layerId, props] of Object.entries(paints)) {
     if (!map.getLayer(layerId)) continue;
     for (const [prop, value] of Object.entries(props)) {
@@ -176,6 +177,17 @@ export function applyStyleTheme(map: MapLibreMap, theme: CampusTheme) {
     }
   }
 }
+export function placeLabelOrder(selected?: string): ExpressionSpecification {
+  return [
+    'case',
+    ['==', ['get', 'place'], selected ?? ''],
+    -2,
+    ['==', ['get', 'barrier'], 'gate'],
+    -1,
+    0,
+  ];
+}
+
 const layers: LayerSpecification[] = [
   { id: 'paper', type: 'background', paint: { 'background-color': '#f0eee5' } },
   {
@@ -397,24 +409,9 @@ const layers: LayerSpecification[] = [
     paint: { 'line-color': '#b47e42', 'line-width': 2, 'line-dasharray': [2, 1] },
   },
   {
-    id: 'place-labels',
-    type: 'symbol',
-    source: 'survey',
-    filter: kind('place'),
-    layout: {
-      'icon-image': ['concat', 'place-', ['get', 'place']],
-      'icon-size': 0.5,
-      'icon-anchor': 'center',
-      'icon-padding': 6,
-      'icon-allow-overlap': false,
-      'icon-pitch-alignment': 'viewport',
-      'icon-rotation-alignment': 'viewport',
-    },
-  },
-  {
     id: 'street-labels',
     type: 'symbol',
-    source: 'survey',
+    source: 'map-labels',
     filter: kind('road-name'),
     layout: {
       'symbol-placement': 'line',
@@ -422,6 +419,23 @@ const layers: LayerSpecification[] = [
       'icon-size': 0.5,
       'icon-padding': 8,
       'icon-rotation-alignment': 'map',
+    },
+  },
+  // MapLibre places higher layers first, so road names yield to place labels.
+  {
+    id: 'place-labels',
+    type: 'symbol',
+    source: 'map-labels',
+    filter: kind('place'),
+    layout: {
+      'symbol-sort-key': placeLabelOrder(),
+      'icon-image': ['concat', 'place-', ['get', 'place']],
+      'icon-size': 0.5,
+      'icon-anchor': 'center',
+      'icon-padding': 6,
+      'icon-allow-overlap': false,
+      'icon-pitch-alignment': 'viewport',
+      'icon-rotation-alignment': 'viewport',
     },
   },
 ];
@@ -504,7 +518,59 @@ const shared = new Set([
 export const experimentalLayers = layers.filter(({ id }) => !shared.has(id)).map(({ id }) => id);
 export const overviewLayerIds = overviewLayers.map(({ id }) => id);
 
-const labelSurveyData = {
+const indoor2dLayers: LayerSpecification[] = [
+  { id: 'indoor-2d-footprint', type: 'fill', source: 'indoor', filter: kind('footprint') },
+  { id: 'indoor-2d-corridors', type: 'fill', source: 'indoor', filter: kind('corridor') },
+  { id: 'indoor-2d-rooms', type: 'fill', source: 'indoor', filter: kind('room') },
+  {
+    id: 'indoor-2d-walls',
+    type: 'line',
+    source: 'indoor',
+    filter: kind('room'),
+    layout: { 'line-join': 'round' },
+  },
+  {
+    id: 'indoor-2d-outline',
+    type: 'line',
+    source: 'indoor',
+    filter: kind('footprint'),
+    layout: { 'line-join': 'round' },
+  },
+];
+
+export const indoor2dLayerIds = indoor2dLayers.map(({ id }) => id);
+
+function indoorPaint(theme: CampusTheme): Record<string, Record<string, PaintValue>> {
+  const { deck, corridor, rooms, wall, frame, highlight } = indoorPalette[theme];
+  const { classroom, ...otherRooms } = rooms;
+  const roomColor: ExpressionSpecification = [
+    'match',
+    ['get', 'category'],
+    'classroom',
+    classroom,
+    ...Object.entries(otherRooms).flat(),
+    deck,
+  ];
+  return {
+    'indoor-2d-footprint': { 'fill-color': deck },
+    'indoor-2d-corridors': { 'fill-color': corridor },
+    'indoor-2d-rooms': {
+      'fill-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        highlight,
+        ['boolean', ['feature-state', 'hover'], false],
+        ['interpolate', ['linear'], 0.52, 0, roomColor, 1, highlight],
+        roomColor,
+      ],
+      'fill-antialias': false,
+    },
+    'indoor-2d-walls': { 'line-color': wall, 'line-width': 1.05 },
+    'indoor-2d-outline': { 'line-color': frame, 'line-width': 1.6 },
+  };
+}
+
+export const experimentalLabels = {
   type: 'FeatureCollection' as const,
   features: campusData.features.filter(
     (f) => f.properties.kind === 'place' || f.properties.kind === 'road-name',
@@ -517,7 +583,7 @@ export function makeStyle(options?: {
 }): StyleSpecification {
   const experimentalData = options?.experimentalData ?? true;
   const theme = options?.theme ?? 'light';
-  const paints = paintForTheme(theme);
+  const paints = { ...paintForTheme(theme), ...indoorPaint(theme) };
   const selectionIndex = layers.findIndex(({ id }) => id === 'selected-ground');
   return {
     version: 8,
@@ -525,12 +591,17 @@ export function makeStyle(options?: {
     sources: {
       survey: {
         type: 'geojson',
-        data: experimentalData ? campusData : labelSurveyData,
+        data: experimentalData ? campusData : { type: 'FeatureCollection', features: [] },
         generateId: true,
+      },
+      'map-labels': {
+        type: 'geojson',
+        data: experimentalData ? experimentalLabels : overviewLabels,
       },
       overview: { type: 'geojson', data: overviewData },
       'overview-roads': { type: 'geojson', data: overviewRoadSurface },
       selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      indoor: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [
       ...layers.slice(0, selectionIndex).map((layer): LayerSpecification =>
@@ -553,6 +624,12 @@ export function makeStyle(options?: {
               visibility: layer.id === 'overview-roofs' ? 'none' : 'visible',
             },
           } as LayerSpecification,
+          paints,
+        ),
+      ),
+      ...indoor2dLayers.map((layer) =>
+        withThemePaint(
+          { ...layer, layout: { ...layer.layout, visibility: 'none' } } as LayerSpecification,
           paints,
         ),
       ),

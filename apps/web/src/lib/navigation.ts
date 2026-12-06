@@ -38,7 +38,10 @@ const parents: Record<string, string> = {
   'wiki-edit': 'wiki',
 };
 export function pageName(path: string) {
-  return path.slice(1).replace('.html', '') || 'index';
+  const clean = path.slice(1).replace(/\.html$/, '');
+  if (!clean) return 'index';
+  if (clean.startsWith('user/')) return 'user';
+  return clean;
 }
 export function sectionOf(path: string, fallback = 0) {
   const name = pageName(path);
@@ -219,6 +222,8 @@ export async function preloadPage(name: string, search: Record<string, unknown>)
     requests.push(['/api/wiki', false]);
     if (/^[1-9]\d*$/.test(String(search.id)))
       requests.push([`/api/wiki/entries/${search.id}`, false]);
+    if (/^[1-9]\d*$/.test(String(search.submission)) && localStorage.getItem('token'))
+      requests.push([`/api/wiki/submissions/${search.submission}`, true]);
   } else if (name === 'announcements') requests.push(['/api/announcements', false]);
   // Query errors remain available to each page's existing retry and error UI.
   await Promise.all(

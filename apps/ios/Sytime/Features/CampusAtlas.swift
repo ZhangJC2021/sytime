@@ -490,11 +490,17 @@ final class AtlasMapView: UIView, UIGestureRecognizerDelegate {
   }
   private func updateLabels() {
     var occupied: [CGRect] = []
-    let sorted = places.sorted { ($0.id == selectedID ? 0 : 1) < ($1.id == selectedID ? 0 : 1) }
+    func priority(_ place: CampusPlace) -> Int {
+      if place.id == selectedID { return 0 }
+      return mode != .experimental && place.groundLabel == true ? 1 : 2
+    }
+    let sorted = places.sorted { priority($0) < priority($1) }
     for place in sorted {
       guard let button = buttons[place.id] else { continue }
+      let atGround = mode == .flat || (mode == .overview && place.groundLabel == true)
+      let labelHeight: Float = atGround ? 2 : 35
       let point = project(
-        SIMD3<Float>(Float(place.x - 500), mode == .flat ? 2 : 35, Float(place.y - 770)))
+        SIMD3<Float>(Float(place.x - 500), labelHeight, Float(place.y - 770)))
       let size = button.sizeThatFits(CGSize(width: 200, height: 30))
       let frame = CGRect(
         x: CGFloat(point.x) - (size.width + 12) / 2,

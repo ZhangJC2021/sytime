@@ -186,6 +186,139 @@ function mountWikiRoutes(app, db, { checkRole, moderation, attachAuthors }) {
       }),
     );
   }
+  function buildResubmittedMap(userId) {
+    const rows = query(
+      db,
+      "SELECT id,kind,subject_key,status,payload FROM moderation_requests WHERE user_id=? AND kind IN ('wiki_create','wiki_edit') ORDER BY id ASC",
+    ).all(userId);
+    const resubmittedMap = new Map();
+    const openByKey = new Map();
+    for (const row of rows) {
+      const value = JSON.parse(row.payload || '{}');
+      const sourceId = Number(value.source_submission_id) || 0;
+      if (sourceId > 0 && sourceId < row.id) {
+        resubmittedMap.set(sourceId, row.id);
+      }
+      const key = `${row.kind}:${row.subject_key}`;
+      const prior = openByKey.get(key);
+      if (prior && prior.length) {
+        for (const priorId of prior) {
+          if (!resubmittedMap.has(priorId)) resubmittedMap.set(priorId, row.id);
+        }
+        openByKey.delete(key);
+      }
+      if (row.status === 'rejected' || row.status === 'withdrawn') {
+        openByKey.set(key, [...(openByKey.get(key) || []), row.id]);
+      }
+    }
+    return resubmittedMap;
+  }
+  function formatWikiSubmission(row, userId, resubmittedMap) {
+    const raw = JSON.parse(row.payload || '{}');
+    const entryId =
+      row.kind === 'wiki_edit' ? Number(raw.entry_id) || Number(row.subject_key) || null : null;
+    const liveEntry = entryId
+      ? query(
+          db,
+          `SELECT e.id,e.current_revision_id,e.manual_locked,e.lock_reason,r.title
+           FROM wiki_entries e JOIN wiki_revisions r ON r.id=e.current_revision_id
+           WHERE e.id=? AND e.deleted_at IS NULL`,
+        ).get(entryId)
+      : null;
+    const entryAutoLocked = liveEntry
+      ? !!query(
+          db,
+          "SELECT id FROM moderation_requests WHERE kind='wiki_edit' AND subject_key=? AND status='pending'",
+        ).get(String(liveEntry.id))
+      : false;
+    const folderId = raw.folder_id == null || raw.folder_id === '' ? null : Number(raw.folder_id);
+    const folderExists =
+      folderId == null
+        ? true
+        : !!query(db, 'SELECT id FROM wiki_folders WHERE id=? AND deleted_at IS NULL').get(
+            folderId,
+          );
+    const images = Array.isArray(raw.images) ? raw.images : [];
+    const ownedImages = images.length
+      ? query(
+          db,
+          `SELECT id FROM wiki_images WHERE user_id=? AND id IN (${images.map(() => '?').join(',')})`,
+        )
+          .all(userId, ...images)
+          .map((img) => img.id)
+      : [];
+    const resubmittedId = resubmittedMap.get(row.id) || null;
+    return {
+      id: row.id,
+      kind: row.kind,
+      status: row.status,
+      recoverable: row.status === 'rejected' || row.status === 'withdrawn',
+      reason: row.reason || '',
+      created_at: row.created_at,
+      reviewed_at: row.reviewed_at || null,
+      published_id: row.published_id || null,
+      entry_id: entryId,
+      entry_exists: row.kind === 'wiki_edit' ? !!liveEntry : false,
+      entry_title: liveEntry ? liveEntry.title : null,
+      entry_revision_id: liveEntry ? liveEntry.current_revision_id : null,
+      entry_auto_locked: entryAutoLocked,
+      entry_manual_locked: liveEntry ? !!liveEntry.manual_locked : false,
+      entry_lock_reason: liveEntry ? liveEntry.lock_reason || '' : '',
+      folder_exists: folderExists,
+      resubmitted: resubmittedId !== null,
+      resubmitted_id: resubmittedId,
+      owned_images: ownedImages,
+      payload: {
+        title: String(raw.title || ''),
+        aliases: Array.isArray(raw.aliases) ? raw.aliases : [],
+        markdown: String(raw.markdown || ''),
+        sources: Array.isArray(raw.sources) ? raw.sources : [],
+        images,
+        summary: String(raw.summary || ''),
+        folder_id: folderId,
+        folder_path: String(raw.folder_path || (folderId == null ? '根目录' : '')),
+        entry_id: entryId,
+        base_revision_id: raw.base_revision_id ?? null,
+      },
+    };
+  }
+  app.get(
+    '/api/wiki/submissions',
+    student,
+    action((c) => {
+      const userId = c.get('user').id;
+      const resubmittedMap = buildResubmittedMap(userId);
+      const rows = query(
+        db,
+        `SELECT id,kind,subject_key,status,reason,created_at,reviewed_at,published_id,payload
+         FROM moderation_requests
+         WHERE user_id=? AND kind IN ('wiki_create','wiki_edit') AND status IN ('rejected','withdrawn')
+         ORDER BY id DESC LIMIT 50`,
+      ).all(userId);
+      return c.json({
+        submissions: rows.map((row) => formatWikiSubmission(row, userId, resubmittedMap)),
+      });
+    }),
+  );
+  app.get(
+    '/api/wiki/submissions/:id',
+    student,
+    action((c) => {
+      const rawId = c.req.param('id');
+      if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId)))
+        throw error(404, '申请不存在或无权访问');
+      const userId = c.get('user').id;
+      const row = query(
+        db,
+        `SELECT id,kind,subject_key,status,reason,created_at,reviewed_at,published_id,payload
+         FROM moderation_requests
+         WHERE id=? AND user_id=? AND kind IN ('wiki_create','wiki_edit')`,
+      ).get(Number(rawId), userId);
+      if (!row) throw error(404, '申请不存在或无权访问');
+      const resubmittedMap = buildResubmittedMap(userId);
+      return c.json({ submission: formatWikiSubmission(row, userId, resubmittedMap) });
+    }),
+  );
   app.post(
     '/api/wiki/submissions/batch',
     student,

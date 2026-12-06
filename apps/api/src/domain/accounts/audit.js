@@ -2,9 +2,11 @@ const { query } = require('../../../../../packages/db/src/client.ts');
 
 const actions = {
   'role.changed': ['accounts', '调整账号角色'],
+  'teacher.created': ['accounts', '创建教师账号'],
   'account.ban': ['accounts', '封禁账号'],
   'account.unban': ['accounts', '解封账号'],
   'operator.provisioned': ['accounts', '创建运营账号'],
+  'operator.direct_publish': ['content', '运营者直接发布'],
   'submission.approved': ['reviews', '通过申请'],
   'submission.rejected': ['reviews', '拒绝申请'],
   'submission.invalidated': ['reviews', '关联申请失效'],
@@ -102,6 +104,9 @@ const fields = {
   published_id: '发布对象编号',
   entry_id: '关联词条编号',
   name: '名称',
+  username: '拾光号',
+  nickname: '昵称',
+  role: '角色',
   title: '标题',
   hue: '颜色',
   description: '说明',
@@ -127,10 +132,12 @@ const fields = {
 const values = {
   user: '普通用户',
   student: '学生',
+  teacher: '教师',
   admin: '管理员',
   operator: '运营者',
   profile: '公开资料',
-  display_id: '展示 ID',
+  username: '拾光号',
+  display_id: '拾光号',
   avatar: '头像',
   nickname: '昵称',
   signature: '个性签名',
@@ -245,8 +252,10 @@ function present(row) {
     result: '已生效',
     actor_id: actorId,
     actor_name: detail._actor_name || row.actor_name || (actorId ? '已删除账号' : '系统'),
+    actor_username: row.actor_username || null,
     target_id: targetId,
     target_name: detail._target_name || row.target_name || '',
+    target_username: row.target_username || null,
     object_label: `${type}${objectId ? ` #${objectId}` : ''}${name ? `「${name}」` : ''}`,
     detail:
       row.action === 'management.changed'
@@ -266,7 +275,12 @@ function list(db, { limit, offset, category }) {
   return {
     events: query(
       db,
-      `SELECT a.*,u.username actor_name,t.username target_name FROM account_audit a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_id WHERE ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+      `SELECT a.*,
+        COALESCE(NULLIF(CASE WHEN u.sso_subject IS NOT NULL THEN u.real_name ELSE u.username END,''), NULLIF(u.username,''), NULLIF(u.nickname,''), CASE WHEN u.id IS NOT NULL THEN 'UID ' || u.id END) actor_name,
+        u.username actor_username,
+        COALESCE(NULLIF(CASE WHEN t.sso_subject IS NOT NULL THEN t.real_name ELSE t.username END,''), NULLIF(t.username,''), NULLIF(t.nickname,''), CASE WHEN t.id IS NOT NULL THEN 'UID ' || t.id END) target_name,
+        t.username target_username
+       FROM account_audit a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_id WHERE ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?`,
     )
       .all(...params, limit, offset)
       .map(present),

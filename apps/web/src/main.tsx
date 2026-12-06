@@ -42,33 +42,34 @@ const pages = {
   'login-password': lazyRouteComponent(() => import('./pages/AuthPages'), 'PasswordLoginPage'),
   '404': lazyRouteComponent(() => import('./pages/NotFoundPage'), 'NotFoundPage'),
 };
+const names: Record<string, string> = {
+  wiki: 'Wiki',
+  'wiki-edit': '编辑 Wiki',
+  map: '校园地图',
+  recipe: '菜品与食谱',
+  dish: '菜品详情',
+  shops: '三元坊必吃榜',
+  shop: '店铺详情',
+  'shop-new': '添加店铺',
+  announcements: '更新公告',
+  inbox: '消息箱',
+  profile: '个人中心',
+  user: '用户主页',
+  settings: '设置',
+  ticket: '工单详情',
+  admin: '管理后台',
+  login: '登录',
+  'login-password': '账号密码登录',
+  about: '关于我们',
+  download: '下载 App',
+  terms: '用户协议',
+  privacy: '隐私政策',
+};
 function Layout() {
   const loc = useDisplayedLocation();
   useEffect(() => {
-    const names: Record<string, string> = {
-      wiki: 'Wiki',
-      'wiki-edit': '编辑 Wiki',
-      map: '校园地图',
-      recipe: '菜品与食谱',
-      dish: '菜品详情',
-      shops: '三元坊必吃榜',
-      shop: '店铺详情',
-      'shop-new': '添加店铺',
-      announcements: '更新公告',
-      inbox: '消息箱',
-      profile: '个人中心',
-      user: '用户主页',
-      settings: '设置',
-      ticket: '工单详情',
-      admin: '管理后台',
-      login: '登录',
-      'login-password': '账号密码登录',
-      about: '关于我们',
-      download: '下载 App',
-      terms: '用户协议',
-      privacy: '隐私政策',
-    };
-    const name = loc.pathname.slice(1).replace('.html', '');
+    const clean = loc.pathname.slice(1).replace(/\.html$/, '');
+    const name = clean.startsWith('user/') ? 'user' : clean;
     document.title = names[name] ? `${names[name]} · 拾光酥糕` : '拾光酥糕 · 苏州中学校园信息平台';
   }, [loc.pathname]);
   return (
@@ -88,17 +89,60 @@ function Layout() {
   );
 }
 const root = createRootRoute({ component: Layout, notFoundComponent: pages['404'] });
+const pageEntries = Object.entries(pages).filter(([name]) => name !== 'home' && name !== 'user');
+function LegacyHtmlRedirect({ to }: { to: string }) {
+  useEffect(() => {
+    location.replace(to + location.search + location.hash);
+  }, [to]);
+  return null;
+}
+function LegacyUserRedirect() {
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('id');
+    location.replace(id && /^[1-9]\d*$/.test(id) ? `/user/${id}` : '/user/0');
+  }, []);
+  return null;
+}
 const routes = [
-  createRoute({ getParentRoute: () => root, path: '/', component: pages.home }),
-  ...Object.entries(pages).map(([name, component]) =>
+  createRoute({
+    getParentRoute: () => root,
+    path: '/',
+    component: pages.home,
+    validateSearch: (search: Record<string, unknown>) => search,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/index.html',
+    component: () => <LegacyHtmlRedirect to="/" />,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/user/$ident',
+    component: pages.user,
+    remountDeps: ({ params }) => params.ident,
+    validateSearch: (search: Record<string, unknown>) => search,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/user.html',
+    component: LegacyUserRedirect,
+  }),
+  ...pageEntries.map(([name, component]) =>
     createRoute({
       getParentRoute: () => root,
-      path: `/${name === 'home' ? 'index' : name}.html`,
+      path: `/${name}`,
       component,
       loaderDeps: ({ search }) => search,
       loader: ({ deps }) => preloadPage(name, deps),
       remountDeps: name === 'wiki' || name === 'wiki-edit' ? undefined : ({ search }) => search.id,
       validateSearch: (search: Record<string, unknown>) => search,
+    }),
+  ),
+  ...pageEntries.map(([name]) =>
+    createRoute({
+      getParentRoute: () => root,
+      path: `/${name}.html`,
+      component: () => <LegacyHtmlRedirect to={`/${name}`} />,
     }),
   ),
 ];

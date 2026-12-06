@@ -305,23 +305,19 @@ fun ProfileScreen(
                             Column {
                                 if (isSso) {
                                     ListItem(
-                                        headlineContent = { Text("姓名（社盟同步）") },
-                                        trailingContent = { Text(user["nickname"].string) },
+                                        headlineContent = { Text("真实姓名（社盟同步）") },
+                                        trailingContent = { Text(user["real_name"].string) },
                                     )
-                                } else {
-                                    ListItem(
-                                        headlineContent = { Text("用户名") },
-                                        trailingContent = { Text(user["username"].string) },
-                                    )
-                                    ListItem(
-                                        headlineContent = { Text("昵称") },
-                                        trailingContent = { Text(user.text("nickname", "未设置")) },
-                                    )
+                                    HorizontalDivider()
                                 }
+                                ListItem(
+                                    headlineContent = { Text("拾光号") },
+                                    trailingContent = { Text(SytimeLabels.userHandleLabel(user)) },
+                                )
                                 HorizontalDivider()
                                 ListItem(
-                                    headlineContent = { Text("展示 ID") },
-                                    trailingContent = { Text(user["display_id"].string) },
+                                    headlineContent = { Text("昵称") },
+                                    trailingContent = { Text(user.text("nickname", "未设置")) },
                                 )
                             }
                         }
@@ -335,8 +331,8 @@ fun ProfileScreen(
                                     val editable = listOf(
                                         Triple("nickname", "昵称", 20),
                                         Triple("signature", "个性签名", 200),
-                                        Triple("display_id", "展示 ID", 24),
-                                    ).filter { it.first != "nickname" || !isSso }
+                                        Triple("username", "拾光号", 24),
+                                    ).filter { it.first != "username" || isSso }
                                     editable.forEach { (key, label, max) ->
                                         FilledTonalButton(
                                             onClick = {
@@ -349,9 +345,9 @@ fun ProfileScreen(
                                                             id = key,
                                                             title = label,
                                                             kind = if (key == "signature") FormFieldKind.Multiline else FormFieldKind.Text,
-                                                            required = key != "signature",
+                                                            required = key == "username",
                                                             maxLength = max,
-                                                            help = if (key == "display_id") "3–24 位字母、数字或下划线" else null,
+                                                            help = if (key == "username") "3–24 位字母、数字或下划线，至少包含一个字母" else null,
                                                         ),
                                                     ),
                                                     initial = mapOf(key to user[key].string),
@@ -504,9 +500,9 @@ fun SettingsScreen(
                                             "默认打开页面",
                                             FormFieldKind.Choice(
                                                 listOf(
-                                                    "index.html" to "拾光首页",
-                                                    "map.html" to "校园地图",
-                                                    "recipe.html" to "菜品与食谱",
+                                                    "/" to "拾光首页",
+                                                    "/map" to "校园地图",
+                                                    "/recipe" to "菜品与食谱",
                                                 ),
                                             ),
                                         ),
@@ -553,7 +549,7 @@ fun SettingsScreen(
                                         FormFieldSpec("show_role", "公开显示身份标签", FormFieldKind.Toggle, required = false),
                                     )
                                     val initial = mapOf(
-                                        "default_page" to u.text("default_page", "index.html"),
+                                        "default_page" to SytimeLabels.normalizeDefaultPage(u.text("default_page", "/")),
                                         "recipe_default_view" to u.text("recipe_default_view", "daily"),
                                         "shop_default_sort" to normSort,
                                         "shop_default_order" to normOrder,
@@ -713,10 +709,10 @@ fun PrivacyInfoScreen(
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = { app.openExternalUrl(context, "${app.origin}/terms.html") }) {
+                    FilledTonalButton(onClick = { app.openExternalUrl(context, "${app.origin}/terms") }) {
                         Text("用户协议")
                     }
-                    FilledTonalButton(onClick = { app.openExternalUrl(context, "${app.origin}/privacy.html") }) {
+                    FilledTonalButton(onClick = { app.openExternalUrl(context, "${app.origin}/privacy") }) {
                         Text("完整隐私政策")
                     }
                     if (app.isLoggedIn) {

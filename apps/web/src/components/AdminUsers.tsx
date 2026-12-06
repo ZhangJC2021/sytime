@@ -1,8 +1,16 @@
-import { roleLabels, type User } from '@sytime/shared';
+import {
+  roleLabels,
+  userHandleLabel,
+  userPrimaryName,
+  userSecondaryNickname,
+  validPassword,
+  type User,
+} from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, endpoint, formatTime, formValues, queryClient } from '../lib/api';
 import { useSession } from '../lib/session';
+import { PasswordField, TextField } from './FormFields';
 import { PersonLink } from './PersonLink';
 import { GrantTitles } from './TitleManagement';
 import {
@@ -11,6 +19,7 @@ import {
   Empty,
   ErrorState,
   Field,
+  Icon,
   Loading,
   RoleTag,
   Submit,
@@ -38,6 +47,7 @@ export function AdminUsers() {
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [createOpen, setCreateOpen] = useState(false);
   const [dialog, setDialog] = useState<{ user: Account; kind: 'ban' | 'role' | 'titles' } | null>(
     null,
   );
@@ -70,6 +80,16 @@ export function AdminUsers() {
     },
     onError: (e) => toast(e.message, 'error'),
   });
+  const createTeacher = useMutation({
+    mutationFn: (body: { username: string; nickname: string; password: string }) =>
+      api('/api/admin/users', { method: 'POST', body: { ...body, role: 'teacher' } }),
+    onSuccess: () => {
+      toast('教师账号已创建，并已自动授予「师者」头衔');
+      setCreateOpen(false);
+      queryClient.invalidateQueries();
+    },
+    onError: (e) => toast(e.message, 'error'),
+  });
   const editable = (u: Account) =>
     actor?.id !== u.id &&
     u.role !== 'operator' &&
@@ -81,18 +101,30 @@ export function AdminUsers() {
           <h2>社区账号</h2>
           <p>
             {actor?.role === 'operator'
-              ? '管理普通账号与管理员，运营者账号由服务器维护。'
-              : '管理普通用户与学生；管理员由运营者管理。'}
+              ? '管理普通账号、教师与管理员，可新建教师账号；运营者账号由服务器维护。'
+              : '管理普通用户、学生与教师；管理员与新建教师账号由运营者管理。'}
           </p>
         </div>
-        <span>{query.data?.total || 0} 个账号</span>
+        <div className="row" style={{ gap: '12px' }}>
+          <span className="u-muted u-fs-sm">{query.data?.total || 0} 个账号</span>
+          {actor?.role === 'operator' && (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Icon name="plus" className="icon--sm" />
+              新建教师账号
+            </button>
+          )}
+        </div>
       </div>
       <div className="admin-toolbar">
         <label>
           搜索用户
           <input
             className="input"
-            placeholder="用户名、姓名、昵称或展示 ID"
+            placeholder="真实姓名、昵称、拾光号或 UID"
             value={search}
             maxLength={50}
             onChange={(e) => {
@@ -113,7 +145,6 @@ export function AdminUsers() {
               <tr>
                 {[
                   '账号',
-                  '展示 ID',
                   '新生号',
                   '班级',
                   '角色',
@@ -132,14 +163,16 @@ export function AdminUsers() {
               {query.data.users.map((u) => (
                 <tr key={u.id}>
                   <td data-label="账号">
-                    <PersonLink id={u.id}>
-                      <strong>{u.nickname || u.username}</strong>
+                    <PersonLink id={u.id} username={u.username}>
+                      <strong>{userPrimaryName(u)}</strong>
+                      {userSecondaryNickname(u) && (
+                        <span className="user-name__nick"> {userSecondaryNickname(u)}</span>
+                      )}
                     </PersonLink>
                     <small>
-                      @{u.username} · #{u.id}
+                      {userHandleLabel(u)} · UID {u.id}
                     </small>
                   </td>
-                  <td data-label="展示 ID">{u.display_id}</td>
                   <td data-label="新生号">
                     {u.auth_source === 'sso' ? u.student_number || '未提供' : '—'}
                   </td>
@@ -184,7 +217,7 @@ export function AdminUsers() {
                           onClick={() =>
                             u.status === 'banned'
                               ? setConfirm({
-                                  title: `解封 ${u.username}？`,
+                                  title: `解封 ${userPrimaryName(u)}？`,
                                   path: '/api/admin/users/unban',
                                   body: { userId: u.id },
                                 })
@@ -226,13 +259,13 @@ export function AdminUsers() {
       {dialog?.kind === 'titles' && (
         <GrantTitles
           userId={dialog.user.id}
-          username={dialog.user.username}
+          username={userPrimaryName(dialog.user)}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog && dialog.kind !== 'titles' && (
         <Dialog
-          title={`${dialog.kind === 'ban' ? '封禁' : '调整角色'} · ${dialog.user.username}`}
+          title={`${dialog.kind === 'ban' ? '封禁' : '调整角色'} · ${userPrimaryName(dialog.user)}`}
           onClose={() => setDialog(null)}
         >
           <form
@@ -251,7 +284,7 @@ export function AdminUsers() {
                 });
               else
                 setConfirm({
-                  title: `确认修改 ${dialog.user.username} 的角色？`,
+                  title: `确认修改 ${userPrimaryName(dialog.user)} 的角色？`,
                   path: '/api/admin/users/role',
                   body: { userId: dialog.user.id, newRole: value.role },
                 });
@@ -275,17 +308,20 @@ export function AdminUsers() {
                 <>
                   <Field label="角色">
                     <select className="select" name="role" defaultValue={dialog.user.role}>
-                      {(['user', ...(actor?.role === 'operator' ? ['admin'] : [])] as const).map(
-                        (r) => (
-                          <option key={r} value={r}>
-                            {roleLabels[r as keyof typeof roleLabels]}
-                          </option>
-                        ),
-                      )}
+                      {(
+                        [
+                          'user',
+                          ...(actor?.role === 'operator' ? ['teacher', 'admin'] : []),
+                        ] as const
+                      ).map((r) => (
+                        <option key={r} value={r}>
+                          {roleLabels[r as keyof typeof roleLabels]}
+                        </option>
+                      ))}
                     </select>
                   </Field>
                   <p className="field__hint">
-                    学生角色只能通过认证获得；改为普通用户会释放已绑定学号。角色变更使所有设备退出登录。
+                    学生角色由社盟登录身份确定；设置为教师角色会自动授予「师者」头衔。角色变更使所有设备退出登录。
                   </p>
                 </>
               )}
@@ -295,6 +331,66 @@ export function AdminUsers() {
                 取消
               </button>
               <Submit pending={action.isPending}>确认操作</Submit>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {createOpen && actor?.role === 'operator' && (
+        <Dialog title="新建教师账号" onClose={() => setCreateOpen(false)}>
+          <form
+            className="dialog__form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = formValues(e.currentTarget);
+              if (!validPassword(value.password || '')) {
+                toast('密码须为 8–72 字节，包含大写字母、小写字母和数字，且首尾没有空白', 'error');
+                return;
+              }
+              createTeacher.mutate({
+                username: value.username || '',
+                nickname: value.nickname || '',
+                password: value.password || '',
+              });
+            }}
+          >
+            <div className="dialog__body stack">
+              <TextField
+                label="拾光号（登录用户名）"
+                id="teacherUsername"
+                name="username"
+                placeholder="例如：zhang_teacher"
+                hint="3–32 位字母、数字、下划线或连字符，以字母开头（登录用）"
+                minLength={3}
+                maxLength={32}
+                pattern="[A-Za-z][A-Za-z0-9_-]{2,31}"
+                autoComplete="off"
+                required
+              />
+              <TextField
+                label="昵称"
+                id="teacherNickname"
+                name="nickname"
+                placeholder="例如：张老师"
+                maxLength={20}
+                autoComplete="off"
+                required
+              />
+              <PasswordField
+                label="初始密码"
+                id="teacherPassword"
+                name="password"
+                autoComplete="new-password"
+                required
+              />
+              <p className="field__hint">
+                教师账号使用账号密码登录，拥有与学生相同的互动与投稿权限，创建后自动授予「师者」头衔。
+              </p>
+            </div>
+            <div className="dialog__foot">
+              <button type="button" className="btn" onClick={() => setCreateOpen(false)}>
+                取消
+              </button>
+              <Submit pending={createTeacher.isPending}>创建教师账号</Submit>
             </div>
           </form>
         </Dialog>

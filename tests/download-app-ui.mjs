@@ -17,17 +17,17 @@ function check(value, message) {
 }
 
 try {
-  const dlHtml = await fetch(app.base + '/download.html');
-  check(dlHtml.status === 200, 'download.html responds with HTTP 200');
+  const dlHtml = await fetch(app.base + '/download');
+  check(dlHtml.status === 200, 'download page responds with HTTP 200');
 
-  const apkHead = await fetch(app.base + '/downloads/sytime-android-1.0.2.apk', { method: 'HEAD' });
+  const apkHead = await fetch(app.base + '/downloads/sytime-android-1.0.3.apk', { method: 'HEAD' });
   check(apkHead.status === 200, 'Android APK responds with HTTP 200');
   check(
     apkHead.headers.get('content-type') === 'application/vnd.android.package-archive',
     'Android APK uses application/vnd.android.package-archive',
   );
   check(
-    (apkHead.headers.get('content-disposition') || '').includes('sytime-android-1.0.2.apk'),
+    (apkHead.headers.get('content-disposition') || '').includes('sytime-android-1.0.3.apk'),
     'Android APK sends attachment Content-Disposition',
   );
 
@@ -48,13 +48,13 @@ try {
     const footerBtn = page.locator('.site-footer .footer-project');
     check((await footerBtn.innerText()).trim() === '下载 App', 'footer badge shows 下载 App');
     check(
-      (await footerBtn.getAttribute('href')) === '/download.html',
-      'footer badge links to /download.html',
+    (await footerBtn.getAttribute('href')) === '/download',
+      'footer badge links to /download',
     );
     await footerBtn.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(output, 'desktop-footer.png') });
     await footerBtn.click();
-    await page.waitForURL('**/download.html');
+    await page.waitForURL('**/download');
     await page.locator('.download-hero').waitFor();
     check(await page.getByRole('heading', { level: 1, name: '拾光酥糕' }).isVisible(), 'navigates to Download App page');
     await context.close();
@@ -86,7 +86,7 @@ try {
     );
     await page.screenshot({ path: path.join(output, 'mobile-menu-guest.png') });
     await panel.getByRole('link', { name: '下载 App', exact: true }).click();
-    await page.waitForURL('**/download.html');
+    await page.waitForURL('**/download');
     await page.locator('.download-hero').waitFor();
     await guestCtx.close();
 
@@ -150,9 +150,9 @@ try {
       ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36',
       viewport: { width: 390, height: 844 },
       theme: 'dark',
-      expectedHref: '/downloads/sytime-android-1.0.2.apk',
+      expectedHref: '/downloads/sytime-android-1.0.3.apk',
       expectedLabel: '下载 Android 版',
-      download: 'sytime-android-1.0.2.apk',
+      download: 'sytime-android-1.0.3.apk',
     },
     {
       name: 'desktop',
@@ -175,7 +175,7 @@ try {
     );
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(app.base + '/download.html');
+    await page.goto(app.base + '/download');
     await page.locator('.download-hero').waitFor();
     const cta = page.locator('.download-cta');
     check((await cta.innerText()).trim() === scenario.expectedLabel, `CTA label matches ${scenario.name}`);
@@ -207,7 +207,7 @@ try {
       `dialog includes TestFlight link (${scenario.name})`,
     );
     check(
-      (await page.locator('.download-dialog a[href="/downloads/sytime-android-1.0.2.apk"]').count()) >= 1,
+      (await page.locator('.download-dialog a[href="/downloads/sytime-android-1.0.3.apk"]').count()) >= 1,
       `dialog includes Android APK link (${scenario.name})`,
     );
     await page.addScriptTag({ path: new URL('../node_modules/axe-core/axe.min.js', import.meta.url).pathname });

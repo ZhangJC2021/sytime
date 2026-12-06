@@ -4,10 +4,11 @@ const { URLSearchParams } = require('node:url');
 const jwt = require('jsonwebtoken');
 const { getCookie, setCookie, deleteCookie } = require('hono/cookie');
 const { query } = require('../../../../../packages/db/src/client.ts');
+const { normalizeDefaultPage } = require('../../../../../packages/shared/src/index.ts');
 const { action, error, text, now, revoke, audit, limited } = require('./security');
 const random = () => crypto.randomBytes(32).toString('base64url');
 const hash = (value) => crypto.createHash('sha256').update(value).digest('base64url');
-const safeNext = (value, fallback = '/index.html') =>
+const safeNext = (value, fallback = '/') =>
   typeof value === 'string' && /^\/(?!\/)/.test(value) && !/[\\\x00-\x20]/.test(value)
     ? value
     : fallback;
@@ -35,7 +36,7 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
       clientId,
       secret,
       callback: new URL('/api/sso/callback', origin).href,
-      logout: new URL('/login.html', origin).href,
+      logout: new URL('/login', origin).href,
     };
   }
   let metadata;
@@ -131,7 +132,7 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
       return c.redirect(
         c.req.query('native_challenge')
           ? 'sytime://auth?error=' + encodeURIComponent(message)
-          : '/login.html?sso=error&message=' + encodeURIComponent(message),
+          : '/login?sso=error&message=' + encodeURIComponent(message),
       );
     }
   });
@@ -276,22 +277,20 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
           const id = Number(
             query(
               db,
-              "INSERT INTO users(username,nickname,sso_issuer,sso_subject,role,recipe_default_view) VALUES(?,?,?,?,'student','daily')",
-            ).run('sso_' + crypto.randomBytes(12).toString('hex'), name, cfg.issuer, sub)
-              .lastInsertRowid,
+              "INSERT INTO users(username,real_name,nickname,sso_issuer,sso_subject,role,default_page,recipe_default_view) VALUES(NULL,?,'',?,?,'student','/','daily')",
+            ).run(name, cfg.issuer, sub).lastInsertRowid,
           );
-          query(db, 'UPDATE users SET display_id=? WHERE id=?').run(String(id), id);
           account = query(db, 'SELECT * FROM users WHERE id=?').get(id);
           audit(db, id, id, 'account.sso_created');
         }
         if (account.role !== 'student') revoke(db, account.id);
         query(
           db,
-          "UPDATE users SET nickname=?,student_number=?,class_name=?,sso_profile_synced_at=?,role='student' WHERE id=?",
+          "UPDATE users SET real_name=?,student_number=?,class_name=?,sso_profile_synced_at=?,role='student' WHERE id=?",
         ).run(name, studentNumber, className, now(), account.id);
         return {
           ...account,
-          nickname: name,
+          real_name: name,
           role: 'student',
           session_version: query(db, 'SELECT session_version FROM users WHERE id=?').get(account.id)
             .session_version,
@@ -304,16 +303,16 @@ module.exports = function mountSSO(app, { db, requireLogin, issueSession, sessio
       if (user.status === 'banned') {
         deleteCookie(c, 'sytime_session', { path: '/' });
         storeGrant(c, 'appeal', { userId: user.id });
-        return c.redirect('/login.html?sso=banned');
+        return c.redirect('/login?sso=banned');
       }
-      if (flow.purpose === 'revoke') return c.redirect('/login.html?sso=revoked');
+      if (flow.purpose === 'revoke') return c.redirect('/login?sso=revoked');
       issueSession(c, user);
-      const next = safeNext(flow.next, '/' + user.default_page);
-      return c.redirect('/login.html?sso=success&next=' + encodeURIComponent(next));
+      const next = safeNext(flow.next, normalizeDefaultPage(user.default_page));
+      return c.redirect('/login?sso=success&next=' + encodeURIComponent(next));
     } catch (e) {
       const message = e.status ? e.message : '社盟登录失败，请重新登录';
       if (nativeChallenge) return c.redirect('sytime://auth?error=' + encodeURIComponent(message));
-      return c.redirect('/login.html?sso=error&message=' + encodeURIComponent(message));
+      return c.redirect('/login?sso=error&message=' + encodeURIComponent(message));
     }
   });
   app.post(

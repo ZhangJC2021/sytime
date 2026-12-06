@@ -133,12 +133,48 @@ func money(_ value: JSONValue) -> String {
     ? "免费" : price.formatted(.currency(code: "CNY").locale(Locale(identifier: "zh_CN")))
 }
 
-let roleNames = ["guest": "访客", "user": "普通用户", "student": "学生", "admin": "管理员", "operator": "运营者"]
+let roleNames = [
+  "guest": "访客", "user": "普通用户", "student": "学生", "teacher": "教师", "admin": "管理员",
+  "operator": "运营者",
+]
 let kindNames = [
   "wiki_create": "Wiki 新建", "wiki_edit": "Wiki 修改", "nickname": "昵称变更",
-  "signature": "签名变更", "display_id": "展示 ID", "avatar": "头像变更", "appeal": "封禁申诉",
+  "signature": "签名变更", "username": "拾光号", "avatar": "头像变更", "appeal": "封禁申诉",
   "dish_review": "菜品评价", "shop_review": "店铺评价", "shop": "店铺推荐",
 ]
+func userPrimaryName(_ user: JSONValue, fallback: String = "同学") -> String {
+  let realName = user["real_name"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+  let username = user["username"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+  let nickname = user["nickname"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+  let uid = user["id"].int > 0 ? user["id"].int : user["user_id"].int
+  if user["auth_source"].string == "sso" || !realName.isEmpty {
+    if !realName.isEmpty { return realName }
+    if !nickname.isEmpty { return nickname }
+    if !username.isEmpty { return username }
+    return uid > 0 ? "UID \(uid)" : fallback
+  }
+  if !username.isEmpty { return username }
+  if !nickname.isEmpty { return nickname }
+  return uid > 0 ? "UID \(uid)" : fallback
+}
+func userSecondaryNickname(_ user: JSONValue) -> String {
+  let nick = user["nickname"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+  if nick.isEmpty { return "" }
+  return nick == userPrimaryName(user) ? "" : nick
+}
+func userHandleLabel(_ user: JSONValue) -> String {
+  let handle = user["username"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+  if !handle.isEmpty { return "@\(handle)" }
+  let uid = user["id"].int > 0 ? user["id"].int : user["user_id"].int
+  return uid > 0 ? "UID \(uid)" : ""
+}
+func normalizeDefaultPage(_ raw: String) -> String {
+  switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+  case "/map", "map", "map.html": return "/map"
+  case "/recipe", "recipe", "recipe.html": return "/recipe"
+  default: return "/"
+  }
+}
 let statusNames = [
   "pending": "待审核", "approved": "已通过", "rejected": "未通过", "withdrawn": "已撤回", "resolved": "已回复",
   "active": "正常", "banned": "已封禁",

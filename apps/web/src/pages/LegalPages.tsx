@@ -256,7 +256,7 @@ export function TermsPage() {
         <ul>
           <li>
             <strong>站内渠道</strong>：登录后前往{' '}
-            <SiteLink href="/settings.html#tickets">设置 - 工单</SiteLink> 提交工单；
+            <SiteLink href="/settings#tickets">设置 - 工单</SiteLink> 提交工单；
           </li>
           <li>
             <strong>联系邮箱</strong>：
@@ -425,14 +425,14 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>管理与设置</strong>：您可在登录后通过{' '}
-            <SiteLink href="/profile.html">个人中心</SiteLink> 或{' '}
-            <SiteLink href="/settings.html">设置</SiteLink>{' '}
+            <SiteLink href="/profile">个人中心</SiteLink> 或{' '}
+            <SiteLink href="/settings">设置</SiteLink>{' '}
             页面修改个人签名、头像、界面偏好、收藏夹公开状态及权限标签展示开关；您亦可在「设置」中执行“撤销所有设备会话”或通过退出登录清除当前登录状态。
           </li>
           <li>
             <strong>删除、注销与留存例外</strong>
             ：若您希望删除特定个人发布内容或咨询账号注销事宜，请通过站内{' '}
-            <SiteLink href="/settings.html#tickets">工单</SiteLink> 或发送邮件至{' '}
+            <SiteLink href="/settings#tickets">工单</SiteLink> 或发送邮件至{' '}
             <a href="mailto:baimoqilin@gmail.com">baimoqilin@gmail.com</a>{' '}
             联系我们，我们将在核验您的社盟实名身份后予以处理。
             <strong>
@@ -463,7 +463,7 @@ export function PrivacyPage() {
         <ul>
           <li>
             <strong>站内工单</strong>：登录后访问{' '}
-            <SiteLink href="/settings.html#tickets">设置 - 工单</SiteLink>；
+            <SiteLink href="/settings#tickets">设置 - 工单</SiteLink>；
           </li>
           <li>
             <strong>电子邮箱</strong>：

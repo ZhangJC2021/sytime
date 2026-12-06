@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -77,30 +75,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import cn.szzxai.sytime.android.core.AppearanceMode
 import cn.szzxai.sytime.android.core.AppRoute
 import cn.szzxai.sytime.android.core.AppState
+import cn.szzxai.sytime.android.core.AppearanceMode
 import cn.szzxai.sytime.android.core.SytimeLabels
 import cn.szzxai.sytime.android.ui.components.ExpressiveLoadingBox
 import cn.szzxai.sytime.android.ui.components.InboxActionButton
 import cn.szzxai.sytime.android.ui.components.SytimeEmptyState
 import cn.szzxai.sytime.android.ui.components.SytimeFailureState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 @Composable
 fun CampusScreen(
@@ -122,6 +117,7 @@ fun CampusScreen(
     var loadAttempt by remember { mutableIntStateOf(0) }
 
     var query by remember { mutableStateOf("") }
+    var mapQuery by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     var selectedPlace by remember { mutableStateOf<CampusPlace?>(null) }
     var showDirectorySheet by remember { mutableStateOf(false) }
@@ -132,6 +128,7 @@ fun CampusScreen(
     var northCmd by remember { mutableIntStateOf(0) }
     var pitchCmd by remember { mutableIntStateOf(0) }
     var projectedLabels by remember { mutableStateOf<List<ProjectedPlaceLabel>>(emptyList()) }
+    var labelFade by remember { mutableStateOf<CampusLabelFade?>(null) }
     var mapViewRef by remember { mutableStateOf<CampusGLMapView?>(null) }
 
     LaunchedEffect(loadAttempt) {
@@ -168,9 +165,26 @@ fun CampusScreen(
         catalog?.places?.filter { it.matches(query, category) } ?: emptyList()
     }
 
-    LaunchedEffect(filteredPlaces) {
+    LaunchedEffect(query) {
+        if (query.isNotEmpty()) delay(150)
+        mapQuery = query
+    }
+
+    val mapPlaces = remember(catalog, mapQuery, category) {
+        catalog?.places?.filter { it.matches(mapQuery, category) }.orEmpty()
+    }
+
+    val motionScheme = MaterialTheme.motionScheme
+    val labelMotion = remember(motionScheme) { motionScheme.fastEffectsSpec<Float>() }
+    LaunchedEffect(labelFade, labelMotion) {
+        val fade = labelFade ?: return@LaunchedEffect
+        fade.play(labelMotion)
+        if (labelFade === fade) labelFade = null
+    }
+
+    LaunchedEffect(mapPlaces) {
         val current = selectedPlace
-        if (current != null && filteredPlaces.none { it.id == current.id }) {
+        if (current != null && mapPlaces.none { it.id == current.id }) {
             selectedPlace = null
         }
     }
@@ -241,14 +255,24 @@ fun CampusScreen(
                             factory = { ctx ->
                                 CampusGLMapView(ctx).also { view ->
                                     view.reduceMotion = app.isReduceMotionEnabled()
-                                    view.setScene(compiledScene)
                                     view.onSelectPlace = { place ->
                                         selectedPlace = place
                                         showDirectorySheet = false
                                     }
-                                    view.onLabelsUpdated = { labels ->
+                                    view.onLabelsUpdated = { labels, change ->
+                                        if (view.reduceMotion || change == CampusLabelChange.PROJECTION) {
+                                            labelFade = null
+                                        } else if (change == CampusLabelChange.CONTENT) {
+                                            labelFade = CampusLabelFade.between(
+                                                projectedLabels,
+                                                labels,
+                                                previousFade = labelFade,
+                                            )
+                                        }
                                         projectedLabels = labels
                                     }
+                                    view.isLabelInteractive = { id -> labelFade?.isInteractive(id) != false }
+                                    view.setScene(compiledScene)
                                     mapViewRef = view
                                 }
                             },
@@ -256,7 +280,7 @@ fun CampusScreen(
                                 view.reduceMotion = app.isReduceMotionEnabled()
                                 view.setScene(compiledScene)
                                 view.configure(
-                                    places = filteredPlaces,
+                                    places = mapPlaces,
                                     selectedId = selectedPlace?.id,
                                     mode = mode,
                                     darkMode = isDark,
@@ -269,57 +293,12 @@ fun CampusScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        // Projected upright collision-avoiding labels
-                        val density = LocalDensity.current
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            projectedLabels.forEach { label ->
-                                val wPx = with(density) { (label.place.name.length * 11.5f + 22f).dp.toPx() }
-                                val hPx = with(density) { 26.dp.toPx() }
-                                Surface(
-                                    color = if (label.selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else if (isDark) {
-                                        Color(0xE61B231E)
-                                    } else {
-                                        Color(0xE8FFFDF4)
-                                    },
-                                    contentColor = if (label.selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else if (isDark) {
-                                        Color(0xFFE4ECE6)
-                                    } else {
-                                        Color(0xFF3A493D)
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = if (label.selected) {
-                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.onPrimary)
-                                    } else if (isDark) {
-                                        BorderStroke(0.5.dp, Color(0x33E4ECE6))
-                                    } else {
-                                        BorderStroke(0.5.dp, Color(0x33465348))
-                                    },
-                                    shadowElevation = if (label.selected) 4.dp else 1.dp,
-                                    modifier = Modifier
-                                        .offset {
-                                            IntOffset(
-                                                (label.centerX - wPx * 0.5f).roundToInt(),
-                                                (label.centerY - hPx * 0.5f).roundToInt(),
-                                            )
-                                        }
-                                        .clickable { selectedPlace = label.place }
-                                        .semantics {
-                                            contentDescription = "${label.place.name}，${label.place.categoryName}，${label.place.summary}"
-                                        },
-                                ) {
-                                    Text(
-                                        text = label.place.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                        }
+                        CampusLabels(
+                            labels = projectedLabels,
+                            fade = labelFade,
+                            dark = isDark,
+                            onSelect = { selectedPlace = it },
+                        )
 
                         // Floating left places card on wide/tablet screens (Apple Maps style, map visible behind)
                         if (isWide) {
@@ -354,10 +333,17 @@ fun CampusScreen(
                                             category = category,
                                             selectedId = selectedPlace?.id,
                                             onQueryChange = { query = it },
-                                            onCategoryChange = { category = it },
-                                            onSelect = { selectedPlace = it },
+                                            onCategoryChange = {
+                                                mapQuery = query
+                                                category = it
+                                            },
+                                            onSelect = {
+                                                mapQuery = query
+                                                selectedPlace = it
+                                            },
                                             onResetFilter = {
                                                 query = ""
+                                                mapQuery = ""
                                                 category = ""
                                             },
                                             modifier = Modifier.weight(1f),
@@ -486,13 +472,18 @@ fun CampusScreen(
                 category = category,
                 selectedId = selectedPlace?.id,
                 onQueryChange = { query = it },
-                onCategoryChange = { category = it },
+                onCategoryChange = {
+                    mapQuery = query
+                    category = it
+                },
                 onSelect = { place ->
+                    mapQuery = query
                     showDirectorySheet = false
                     selectedPlace = place
                 },
                 onResetFilter = {
                     query = ""
+                    mapQuery = ""
                     category = ""
                 },
                 modifier = Modifier

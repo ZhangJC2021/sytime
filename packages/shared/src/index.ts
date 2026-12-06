@@ -1,11 +1,19 @@
 export * from './shopSort';
 export * from './about';
 
-export const roleWeights = { operator: 5, admin: 4, student: 3, user: 2, guest: 1 } as const;
+export const roleWeights = {
+  operator: 5,
+  admin: 4,
+  teacher: 3,
+  student: 3,
+  user: 2,
+  guest: 1,
+} as const;
 export type Role = keyof typeof roleWeights;
 export const roleLabels: Record<Role, string> = {
   operator: '运营者',
   admin: '管理员',
+  teacher: '教师',
   student: '学生',
   user: '普通用户',
   guest: '访客',
@@ -13,6 +21,7 @@ export const roleLabels: Record<Role, string> = {
 export const roleHues: Record<Role, string> = {
   operator: 'wisteria',
   admin: 'ochre',
+  teacher: 'indigo',
   student: 'bamboo',
   user: 'stone',
   guest: 'stone',
@@ -55,13 +64,13 @@ export interface User {
   auth_source?: 'local' | 'sso';
   sso_sync_required?: number;
   id: number;
-  username: string;
-  nickname: string;
+  real_name?: string;
+  username?: string | null;
+  nickname?: string;
   avatar_url?: string;
   role: Role;
   show_role?: number;
   signature?: string;
-  display_id?: string;
   user_title?: Title | null;
   title?: Title | null;
   status?: 'active' | 'banned';
@@ -78,6 +87,53 @@ export interface User {
   first_login_at?: number | null;
   last_login_at?: number | null;
 }
+export interface UserIdentityLike {
+  id?: number | null;
+  auth_source?: string | null;
+  real_name?: string | null;
+  username?: string | null;
+  nickname?: string | null;
+}
+export function userPrimaryName(user?: UserIdentityLike | null): string {
+  if (!user) return '?';
+  const realName = (user.real_name || '').trim();
+  const username = (user.username || '').trim();
+  const nickname = (user.nickname || '').trim();
+  if (user.auth_source === 'sso' || realName) {
+    return realName || nickname || username || (user.id ? `UID ${user.id}` : '?');
+  }
+  return username || nickname || (user.id ? `UID ${user.id}` : '?');
+}
+export function userSecondaryNickname(user?: UserIdentityLike | null): string {
+  if (!user) return '';
+  const nick = (user.nickname || '').trim();
+  if (!nick) return '';
+  return nick === userPrimaryName(user) ? '' : nick;
+}
+export function userHandleLabel(
+  user?: { username?: string | null; id?: number | null } | null,
+): string {
+  const handle = (user?.username || '').trim();
+  if (handle) return `@${handle}`;
+  return user?.id ? `UID ${user.id}` : '';
+}
+export function userProfilePath(
+  user?: { username?: string | null; id?: number | null } | null,
+): string {
+  const handle = (user?.username || '').trim();
+  if (handle) return `/user/@${encodeURIComponent(handle)}`;
+  if (user?.id) return `/user/${user.id}`;
+  return '/profile';
+}
+export function validHandle(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-zA-Z0-9_]{3,24}$/.test(value) && /[a-zA-Z]/.test(value);
+}
+export function normalizeDefaultPage(value: unknown): '/' | '/map' | '/recipe' {
+  const raw = String(value || '').trim();
+  if (raw === '/map' || raw === 'map' || raw === 'map.html') return '/map';
+  if (raw === '/recipe' || raw === 'recipe' || raw === 'recipe.html') return '/recipe';
+  return '/';
+}
 export interface Dish {
   id: number;
   name: string;
@@ -91,7 +147,9 @@ export interface Dish {
 export interface Review {
   id: number;
   user_id: number;
-  username: string;
+  auth_source?: 'local' | 'sso';
+  real_name?: string;
+  username?: string | null;
   nickname?: string;
   role: Role;
   show_role?: number;
@@ -146,3 +204,39 @@ export const hueLabels: Record<string, string> = {
   rose: '绛红',
   stone: '石灰',
 };
+
+/** Strip common Markdown syntax into clean single-line plain text for list snippets and notifications. */
+export function stripMarkdown(raw: unknown): string {
+  const input = String(raw || '').replace(/\r\n?/g, '\n');
+  if (!input.trim()) return '';
+  return (
+    input
+      // Remove fenced code block delimiter lines while keeping the code content
+      .replace(/^[ \t]*(?:```+|~~~+)[^\n]*$/gm, '')
+      // Remove horizontal rule lines
+      .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, ' ')
+      // Remove table alignment separator rows
+      .replace(/^[ \t]*\|?(?:[ \t]*:?-{2,}:?[ \t]*\|)+[ \t]*:?-{2,}:?[ \t]*\|?[ \t]*$/gm, ' ')
+      // Strip heading, blockquote, task-list, and list prefixes line by line
+      .replace(/^[ \t]*>+[ \t]?/gm, '')
+      .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+      .replace(/^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]+/gm, '')
+      .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, '')
+      // Replace images and links with readable text
+      .replace(/!\[([^\]]*)\]\([^)\n]+\)/g, (_m, alt: string) => alt.trim() || '[图片]')
+      .replace(/\[([^\]]+)\]\([^)\n]+\)/g, '$1')
+      // Unwrap inline code spans
+      .replace(/`([^`\n]+)`/g, '$1')
+      // Unwrap bold, italic, and strikethrough emphasis (avoiding word-internal underscores)
+      .replace(/(\*\*|~~)([^\n]+?)\1/g, '$2')
+      .replace(/(^|[^\w])__([^\n]+?)__(?!\w)/g, '$1$2')
+      .replace(/\*([^*\n]+?)\*/g, '$1')
+      .replace(/(^|[^\w])_([^_\n]+?)_(?!\w)/g, '$1$2')
+      // Replace table cell pipes with spaces
+      .replace(/\|/g, ' ')
+      // Unescape common Markdown backslash escapes
+      .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+}

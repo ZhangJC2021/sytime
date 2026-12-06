@@ -1,9 +1,10 @@
 import { atLeast, type User } from '@sytime/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { PersonLink } from '../components/PersonLink';
 import { SiteLink } from '../components/SiteLink';
 import { WikiMarkdown, WikiDiff } from '../components/WikiMarkdown';
-import { ErrorState, Loading, UserLine, useToast } from '../components/ui';
+import { ErrorState, Loading, UserLine, UserName, useToast } from '../components/ui';
 import { endpoint, formatTime, ApiError } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useUrlSearch } from '../lib/useUrlSearch';
@@ -54,9 +55,12 @@ export type WikiRevision = {
   summary: string;
   created_at: number;
   user_id: number;
+  auth_source?: 'local' | 'sso';
+  real_name?: string;
+  username?: string | null;
   nickname: string;
 };
-export const wikiHref = (id: number) => `/wiki.html?id=${id}`;
+export const wikiHref = (id: number) => `/wiki?id=${id}`;
 export function WikiPage() {
   const [search, updateSearch] = useUrlSearch();
   const navigate = useNavigate();
@@ -163,7 +167,7 @@ export function WikiPage() {
     setPanel(null);
     setMobileSearchOpen(false);
     void navigate({
-      to: '/wiki.html',
+      to: '/wiki',
       search: {
         ...(keepFolder && search.folder ? { folder: search.folder } : {}),
         ...(q ? { q } : {}),
@@ -381,7 +385,7 @@ export function WikiPage() {
                   <div className="wiki-drawer-head">
                     <SiteLink
                       className="wiki-drawer-head__brand"
-                      href="/wiki.html"
+                      href="/wiki"
                       aria-label="校园 Wiki 首页"
                       onClick={() => closePanel(false)}
                     >
@@ -422,7 +426,7 @@ export function WikiPage() {
                       <li className="md-nav__item">
                         <SiteLink
                           className="md-nav__link wiki-create__link"
-                          href="/wiki-edit.html"
+                          href="/wiki-edit"
                           onClick={() => closePanel(false)}
                         >
                           + 新建词条
@@ -460,13 +464,13 @@ export function WikiPage() {
               <nav className="md-path" aria-label="文件夹路径">
                 <ol className="md-path__list">
                   <li className="md-path__item">
-                    <SiteLink className="md-path__link" href="/wiki.html">
+                    <SiteLink className="md-path__link" href="/wiki">
                       Wiki
                     </SiteLink>
                   </li>
                   {current.path.map((folder) => (
                     <li className="md-path__item" key={folder.id}>
-                      <SiteLink className="md-path__link" href={`/wiki.html?folder=${folder.id}`}>
+                      <SiteLink className="md-path__link" href={`/wiki?folder=${folder.id}`}>
                         {folder.name}
                       </SiteLink>
                     </li>
@@ -486,7 +490,7 @@ export function WikiPage() {
                   article.error instanceof ApiError && article.error.status === 404 ? (
                     <WikiEmpty
                       title="词条不存在或已被删除"
-                      children={<SiteLink href="/wiki.html">返回 Wiki 首页</SiteLink>}
+                      children={<SiteLink href="/wiki">返回 Wiki 首页</SiteLink>}
                     />
                   ) : (
                     <ErrorState error={article.error} retry={article.refetch} />
@@ -511,7 +515,7 @@ export function WikiPage() {
                             (!current.manual_locked || user?.role === 'operator') ? (
                               <SiteLink
                                 className="md-content__button md-icon"
-                                href={`/wiki-edit.html?id=${current.id}`}
+                                href={`/wiki-edit?id=${current.id}`}
                                 aria-label="编辑此页"
                                 title="编辑此页"
                               >
@@ -647,7 +651,7 @@ export function WikiPage() {
                                 ? '试试其他关键词，或清除关键词浏览目录。'
                                 : '这个文件夹还没有公开词条。'
                             }
-                            children={<SiteLink href="/wiki.html">返回 Wiki 首页</SiteLink>}
+                            children={<SiteLink href="/wiki">返回 Wiki 首页</SiteLink>}
                           />
                         )}
                       </section>
@@ -797,7 +801,7 @@ function WikiTree({
           ) : (
             <SiteLink
               className="md-nav__link"
-              href={`/wiki.html?folder=${f.id}`}
+              href={`/wiki?folder=${f.id}`}
               aria-current={selectedFolder === String(f.id) ? 'page' : undefined}
               onClick={close}
             >
@@ -923,7 +927,10 @@ export function WikiHistory({ entry }: { entry: WikiEntry }) {
                 版本 #{r.id} · {formatTime(r.created_at)}
               </SiteLink>
               <p>
-                {r.nickname} · {r.summary}
+                <PersonLink id={r.user_id} username={r.username} className="user-link-plain">
+                  <UserName user={r} />
+                </PersonLink>{' '}
+                · {r.summary}
               </p>
             </li>
           ))}

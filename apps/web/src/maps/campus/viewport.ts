@@ -1,21 +1,36 @@
-import { Map, Popup, setWorkerUrl, type MapMouseEvent, type GeoJSONSource } from 'maplibre-gl';
+import {
+  Map,
+  Popup,
+  setWorkerUrl,
+  type MapMouseEvent,
+  type GeoJSONSource,
+  type ExpressionSpecification,
+} from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { campusPlaces, type Place } from './catalog';
 import { campusData, campusBounds, centers, boundaryFor } from './survey';
 import {
   applyStyleTheme,
+  experimentalLabels,
   experimentalLayers,
+  indoor2dLayerIds,
   makeStyle,
+  placeLabelOrder,
   overviewLayerIds,
   selectableLayers,
   type CampusTheme,
 } from './style';
-import { overviewBoundary } from './overview';
+import { overviewBoundary, overviewCenters, overviewLabels } from './overview';
 import type { PlanPoint } from './model';
 import { installTrackpadGestures } from './trackpad';
 import { campusSurfaces } from './surfaces';
 import { detailReadings } from './detail-readings';
+import { cutawayPitch, indoorCamera, noPadding } from './indoor/camera';
+import { indoorCutaway } from './indoor/cutaway-layer';
+import { indoorLabelOverlay } from './indoor/label-overlay';
+import { floorGeoJSON, getIndoorPlan, lowestFloor } from './indoor/registry';
+import type { IndoorFloor, IndoorSpace } from './indoor/types';
 export type CampusMode = '2.5d' | '2d' | 'experimental';
 const overviewBearing = -22;
 const overviewPitch = 32;
@@ -28,6 +43,7 @@ export async function mountCampus(
   signal: AbortSignal,
   initialMode: CampusMode = '2.5d',
   initialTheme: CampusTheme = 'light',
+  onRoom: (room?: IndoorSpace) => void = () => {},
 ) {
   setWorkerUrl(workerUrl);
   const meshes = campusSurfaces();
@@ -59,6 +75,15 @@ export async function mountCampus(
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let currentMode = initialMode;
   let experimentalPitch = 42;
+  const cutaway = indoorCutaway(fail);
+  const labels = indoorLabelOverlay(map, host, cutaway, reduced);
+  let floor: IndoorFloor | undefined;
+  let visibleFloor: IndoorFloor | undefined;
+  let hoveredRoom: IndoorSpace | undefined;
+  let selectedRoom: IndoorSpace | undefined;
+  let labelIds: Set<string> | undefined;
+  const activeIndoorPlan = () =>
+    active && currentMode !== 'experimental' ? getIndoorPlan(active) : undefined;
   let meshMounted = false;
   meshes.mode(false);
   let disposed = false,
@@ -118,6 +143,7 @@ export async function mountCampus(
   const resize = new ResizeObserver(() => {
     map.resize();
     if (overview) reset(0);
+    else if (activeIndoorPlan()) focusIndoor(0);
   });
   await new Promise<void>((resolve, reject) => {
     map.once('error', (e) => {
@@ -196,15 +222,30 @@ export async function mountCampus(
     map.triggerRepaint();
   }
   function clearHover() {
+    if (hoveredRoom) setRoom(undefined);
     canvas.style.cursor = '';
     setHover();
     hoverPopup.remove();
   }
   map.on('click', (e) => {
+    const room = labels.hitTestRoom([e.point.x, e.point.y]);
+    if (room) {
+      setRoom(room, true);
+      return;
+    }
     const place = pick(e);
-    if (place) onPick(place);
+    if (place && place.id !== activeIndoorPlan()?.placeId) onPick(place);
+    else if (activeIndoorPlan()) setRoom(undefined, true);
   });
   map.on('mousemove', (e) => {
+    const room = labels.hitTestRoom([e.point.x, e.point.y]);
+    setRoom(room);
+    if (room) {
+      canvas.style.cursor = 'pointer';
+      setHover();
+      hoverPopup.remove();
+      return;
+    }
     const place = pick(e);
     if (!place) return clearHover();
     canvas.style.cursor = 'pointer';
@@ -218,7 +259,7 @@ export async function mountCampus(
   map.on('mouseout', clearHover);
   map.on('dragstart', () => {
     overview = false;
-    hoverPopup.remove();
+    clearHover();
   });
   for (const event of ['zoomstart', 'rotatestart'] as const) {
     map.on(event, (e) => {
@@ -237,6 +278,7 @@ export async function mountCampus(
   resize.observe(host);
   const updateSelection = () => {
     const dark = currentTheme === 'dark';
+    map.setLayoutProperty('place-labels', 'symbol-sort-key', placeLabelOrder(active));
     const features = active
       ? currentMode === 'experimental'
         ? boundaryFor(active)
@@ -253,11 +295,134 @@ export async function mountCampus(
     const edge =
       currentMode === 'experimental' ? (dark ? '#e3b170' : '#b47e42') : dark ? '#7ed69a' : base;
     map.setPaintProperty('selected-ground', 'fill-color', base);
-    map.setPaintProperty('selected-ground', 'fill-opacity', dark ? 0.24 : 0.18);
+    map.setPaintProperty(
+      'selected-ground',
+      'fill-opacity',
+      activeIndoorPlan() ? 0 : dark ? 0.24 : 0.18,
+    );
     map.setPaintProperty('selected-edge', 'line-width', currentMode === 'experimental' ? 2 : 2.5);
     map.setPaintProperty('selected-edge', 'line-color', edge);
-    (map.getSource('selected') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
+    (map.getSource('selected') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: activeIndoorPlan() ? [] : features,
+    });
   };
+  function roomState(key: 'hover' | 'selected', before?: IndoorSpace, after?: IndoorSpace) {
+    if (before === after || !visibleFloor) return;
+    if (before) map.removeFeatureState({ source: 'indoor', id: before.id }, key);
+    if (after) map.setFeatureState({ source: 'indoor', id: after.id }, { [key]: true });
+  }
+  function setRoom(room?: IndoorSpace, select = false) {
+    const previous = select ? selectedRoom : hoveredRoom;
+    if (room === previous) return;
+    roomState(select ? 'selected' : 'hover', previous, room);
+    if (select) selectedRoom = room;
+    else hoveredRoom = room;
+    cutaway.highlight(hoveredRoom?.id, selectedRoom?.id);
+    onRoom(hoveredRoom ?? selectedRoom);
+    map.triggerRepaint();
+  }
+  function updateFilters() {
+    const place = activeIndoorPlan()?.placeId;
+    const exclude: ExpressionSpecification = ['!=', ['get', 'place'], place ?? ''];
+    const includes: boolean | ExpressionSpecification = labelIds
+      ? ['in', ['get', 'place'], ['literal', [...labelIds]]]
+      : true;
+    for (const id of ['overview-blocks', 'overview-roofs', 'overview-shadows']) {
+      map.setFilter(id, ['all', ['==', ['get', 'kind'], 'building'], exclude]);
+    }
+    map.setFilter('place-labels', ['all', ['==', ['get', 'kind'], 'place'], exclude, includes]);
+  }
+  function updateIndoor() {
+    const plan = activeIndoorPlan();
+    const nextFloor = plan ? floor : undefined;
+    const flat = Boolean(nextFloor && currentMode === '2d');
+    if (nextFloor !== visibleFloor) {
+      setRoom(undefined);
+      setRoom(undefined, true);
+      visibleFloor = nextFloor;
+      (map.getSource('indoor') as GeoJSONSource).setData(
+        plan && nextFloor
+          ? floorGeoJSON(plan.anchor, nextFloor)
+          : { type: 'FeatureCollection', features: [] },
+      );
+    }
+    for (const id of indoor2dLayerIds) {
+      map.setLayoutProperty(id, 'visibility', flat ? 'visible' : 'none');
+    }
+    const cutawayActive = Boolean(plan && nextFloor && currentMode === '2.5d');
+    map.setLayoutProperty('street-labels', 'visibility', cutawayActive ? 'none' : 'visible');
+    if (cutawayActive && plan && nextFloor) {
+      if (!map.getLayer(cutaway.layer.id)) map.addLayer(cutaway.layer, 'selected-ground');
+      cutaway.setFloor({ plan, floor: nextFloor, theme: currentTheme }, reduced);
+    } else if (map.getLayer(cutaway.layer.id)) {
+      cutaway.setFloor(undefined, reduced);
+      map.removeLayer(cutaway.layer.id);
+    }
+    cutaway.highlight(hoveredRoom?.id, selectedRoom?.id);
+    labels.setFloor(
+      plan && nextFloor ? { plan, floor: nextFloor, mode: flat ? '2d' : '2.5d' } : undefined,
+      currentTheme,
+    );
+    if (plan && nextFloor) {
+      host.dataset.indoorPlace = plan.placeId;
+      host.dataset.indoorFloor = nextFloor.code;
+      host.dataset.indoorMode = currentMode;
+    } else {
+      delete host.dataset.indoorPlace;
+      delete host.dataset.indoorFloor;
+      delete host.dataset.indoorMode;
+    }
+    map.triggerRepaint();
+  }
+  function focusIndoor(duration: number) {
+    const plan = activeIndoorPlan();
+    if (!plan) return false;
+    const mobile = matchMedia('(max-width: 700px)').matches;
+    const landscape = matchMedia('(max-height: 520px) and (orientation: landscape)').matches;
+    const height = host.clientHeight;
+    const width = host.clientWidth;
+    const camera = indoorCamera(
+      map,
+      plan,
+      currentMode === '2d' ? 0 : cutawayPitch,
+      mobile && !landscape
+        ? { top: 62, right: 66, bottom: Math.round(height * 0.3) + 70, left: 18 }
+        : {
+            top: landscape ? 25 : 48,
+            right: Math.min(landscape ? 404 : 403, Math.round(width * 0.76)),
+            bottom: landscape ? 26 : 54,
+            left: landscape ? 20 : 38,
+          },
+      mobile ? 20.2 : 20.6,
+    );
+    if (camera) {
+      overview = false;
+      map.flyTo({ ...camera, duration: reduced ? 0 : duration });
+    }
+    return true;
+  }
+  function select(id?: string, restoreOverview = true) {
+    if (id === active) return;
+    const wasIndoor = Boolean(activeIndoorPlan());
+    states(active, 'selected', false);
+    active = id;
+    const plan = id ? getIndoorPlan(id) : undefined;
+    floor = plan ? lowestFloor(plan) : undefined;
+    meshes.select(id);
+    states(id, 'selected', true);
+    clearHover();
+    updateFilters();
+    updateIndoor();
+    updateSelection();
+    if (wasIndoor && !activeIndoorPlan() && restoreOverview) {
+      map.easeTo({
+        pitch: currentMode === '2.5d' ? overviewPitch : 0,
+        padding: noPadding,
+        duration: reduced || id ? 0 : 360,
+      });
+    }
+  }
   function theme(next: CampusTheme) {
     if (disposed || currentTheme === next) return;
     currentTheme = next;
@@ -265,16 +430,24 @@ export async function mountCampus(
     meshes.theme(next);
     refreshLabels();
     updateSelection();
+    updateIndoor();
     host.dataset.theme = next;
     map.triggerRepaint();
   }
   function mode(next: CampusMode) {
+    const wasIndoor = Boolean(activeIndoorPlan());
     map.stop();
     if (currentMode === 'experimental' && next !== currentMode)
       experimentalPitch = Math.max(15, map.getPitch());
+    const wasExperimental = currentMode === 'experimental';
     currentMode = next;
     clearHover();
     const experimental = next === 'experimental';
+    if (wasExperimental !== experimental) {
+      (map.getSource('map-labels') as GeoJSONSource).setData(
+        experimental ? experimentalLabels : overviewLabels,
+      );
+    }
     if (experimental && !experimentalSurveyLoaded) {
       experimentalSurveyLoaded = true;
       (map.getSource('survey') as GeoJSONSource).setData(campusData);
@@ -304,14 +477,18 @@ export async function mountCampus(
               ? next === '2.5d'
               : true),
       );
+    updateFilters();
+    updateIndoor();
     updateSelection();
     const maxPitch = next === '2d' ? 0 : experimental ? 60 : 55;
     if (next !== '2d') map.setMaxPitch(maxPitch);
-    map.easeTo({
-      pitch: experimental ? experimentalPitch : next === '2d' ? 0 : overviewPitch,
-      ...(experimental ? {} : { padding: { top: 0, right: 0, bottom: 0, left: 0 } }),
-      duration: reduced ? 0 : 500,
-    });
+    if (!focusIndoor(500)) {
+      map.easeTo({
+        pitch: experimental ? experimentalPitch : next === '2d' ? 0 : overviewPitch,
+        ...(!experimental || wasIndoor ? { padding: noPadding } : {}),
+        duration: reduced ? 0 : 500,
+      });
+    }
     if (next === '2d') {
       if (reduced) map.setMaxPitch(0);
       else
@@ -339,25 +516,43 @@ export async function mountCampus(
     removeTrackpad();
     signal.removeEventListener('abort', abort);
     canvas.removeEventListener('webglcontextlost', fail, true);
+    labels.destroy();
     map.remove();
+    delete host.dataset.indoorPlace;
+    delete host.dataset.indoorFloor;
+    delete host.dataset.indoorMode;
     delete host.dataset.engine;
     delete host.dataset.theme;
   }
   return {
     mode,
     theme,
-    reset: () => reset(),
+    reset: () => {
+      const indoorPadding = Boolean(activeIndoorPlan());
+      select(undefined, false);
+      if (indoorPadding) map.jumpTo({ padding: noPadding });
+      reset();
+    },
     zoom: (delta: number) => map.zoomTo(map.getZoom() + delta, { duration: reduced ? 0 : 260 }),
     north: () => map.easeTo({ bearing: 0, duration: reduced ? 0 : 400 }),
     orbit: () =>
       map.easeTo({
         bearing: map.getBearing() + 45,
-        pitch: currentMode === 'experimental' ? 48 : currentMode === '2d' ? 0 : overviewPitch,
+        pitch:
+          currentMode === 'experimental'
+            ? 48
+            : currentMode === '2d'
+              ? 0
+              : activeIndoorPlan()
+                ? cutawayPitch
+                : overviewPitch,
         duration: reduced ? 0 : 500,
       }),
     focus: (id: string) => {
-      const center = centers.get(id);
+      const center = (currentMode === 'experimental' ? centers : overviewCenters).get(id);
       if (!center) return;
+      select(id);
+      if (focusIndoor(650)) return;
       overview = false;
       const compact = host.clientWidth <= 700;
       const short = host.clientHeight < 440;
@@ -404,21 +599,17 @@ export async function mountCampus(
         duration: reduced ? 0 : 700,
       });
     },
-    select: (id?: string) => {
-      states(active, 'selected', false);
-      active = id;
-      meshes.select(id);
-      states(id, 'selected', true);
-      hoverPopup.remove();
-      updateSelection();
+    select,
+    floor: (level: number) => {
+      const plan = activeIndoorPlan();
+      const next = plan?.floors.find((f) => f.level === level);
+      if (!next || next === floor) return;
+      floor = next;
+      updateIndoor();
     },
     filter: (ids: Set<string>) => {
-      const list: ['literal', string[]] = ['literal', [...ids]];
-      map.setFilter('place-labels', [
-        'all',
-        ['==', ['get', 'kind'], 'place'],
-        ['in', ['get', 'place'], list],
-      ]);
+      labelIds = ids;
+      updateFilters();
     },
     snapshot: () => map.getCanvas(),
     destroy,

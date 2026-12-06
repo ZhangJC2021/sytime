@@ -663,7 +663,7 @@ fun TicketDetailScreen(
                                     val assignees = ticket["assignees"].array
                                     if (assignees.isNotEmpty()) {
                                         Text(
-                                            "负责人：${assignees.joinToString("、") { it.text("nickname", it["username"].string) }}",
+                                            "负责人：${assignees.joinToString("、") { SytimeLabels.userPrimaryName(it) }}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -712,7 +712,7 @@ fun TicketDetailScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(
-                                            text = "${item["author"].text("nickname", item["author"]["username"].string)} · ${item["content"].string.ifEmpty { "更新了工单状态" }} · ${SytimeDate.display(item["created_at"])}",
+                                            text = "${SytimeLabels.userPrimaryName(item["author"])} · ${item["content"].string.ifEmpty { "更新了工单状态" }} · ${SytimeDate.display(item["created_at"])}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

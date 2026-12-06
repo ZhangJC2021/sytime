@@ -267,13 +267,14 @@ function mountCollectionRoutes(app, db, options) {
   });
   // 他人主页：只读的公开收藏夹（可匿名访问）
   router.get('/users/:id/collections', function (c) {
-    const id = store.positiveInt(c.req.param().id);
-    const user = id ? query(db, 'SELECT id FROM users WHERE id = ?').get(id) : null;
-    if (!user) {
+    const found = require('../accounts/security').resolveUserByIdent(db, c.req.param().id);
+    if (!found) {
       fail(c, 404, 'user not found', '用户不存在');
       return;
     }
-    c.res = c.json({ collections: store.listPublicForUser(db, id).map(store.serializeCollection) });
+    c.res = c.json({
+      collections: store.listPublicForUser(db, found.id).map(store.serializeCollection),
+    });
   });
   router.put('/collections/:id/public', requireLogin, function (c) {
     const collection = ownedCollection(c);

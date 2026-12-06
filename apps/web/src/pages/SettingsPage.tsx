@@ -1,5 +1,6 @@
 import {
   defaultShopOrder,
+  normalizeDefaultPage,
   normalizeShopSorting,
   shopSortHasOrder,
   shopSorts,
@@ -8,9 +9,10 @@ import {
   type ShopOrder,
 } from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { type Collection } from '../components/Collections';
 import { TicketCard, type Ticket } from '../components/Tickets';
+import { TicketMarkdownEditor, type MarkdownEditorTab } from '../components/TicketMarkdownEditor';
 import { Empty, ErrorState, Loading, useToast } from '../components/ui';
 import { SettingsLayout } from '../layouts/SettingsLayout';
 import { api, endpoint, formValues, queryClient } from '../lib/api';
@@ -32,6 +34,9 @@ function SettingsContent() {
     null,
   );
   const [ticketFilter, setTicketFilter] = useState<'all' | 'open' | 'resolved' | 'closed'>('all');
+  const [ticketContent, setTicketContent] = useState('');
+  const [ticketEditorTab, setTicketEditorTab] = useState<MarkdownEditorTab>('write');
+  const ticketContentRef = useRef<HTMLTextAreaElement>(null);
   const { logout } = useSession();
   const toast = useToast();
   const [panel, setPanel] = usePanel(['security', 'site', 'tickets', 'messages'], 'security');
@@ -64,7 +69,7 @@ function SettingsContent() {
       if (data.reauthenticate) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        location.assign('/login.html');
+        location.assign('/login');
         return;
       }
       toast('已保存');
@@ -191,7 +196,7 @@ function SettingsContent() {
     },
   };
   bind.siteSubmit = { disabled: site.isPending };
-  bind.defaultPage = { defaultValue: user.default_page };
+  bind.defaultPage = { defaultValue: normalizeDefaultPage(user.default_page) };
   bind.recipeDefaultView = { defaultValue: user.recipe_default_view };
   bind.shopDefaultSort = {
     value: sorting.sort,
@@ -236,12 +241,25 @@ function SettingsContent() {
     onSubmit: (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       const form = e.currentTarget;
-      ticket.mutate(formValues(form), {
-        onSuccess: () => {
-          ticketDraft.clean();
-          form.reset();
+      const values = formValues(form);
+      const bodyContent = ticketContent.trim();
+      if (!bodyContent) {
+        setTicketEditorTab('write');
+        toast('请填写工单内容', 'error');
+        requestAnimationFrame(() => ticketContentRef.current?.focus());
+        return;
+      }
+      ticket.mutate(
+        { ...values, ticketContent },
+        {
+          onSuccess: () => {
+            ticketDraft.clean();
+            setTicketContent('');
+            setTicketEditorTab('write');
+            form.reset();
+          },
         },
-      });
+      );
     },
   };
   bind.ticketSubmit = { disabled: ticket.isPending };
@@ -276,7 +294,7 @@ function SettingsContent() {
               await api('/api/user/sessions/revoke', { method: 'POST', body: { password } });
               localStorage.removeItem('token');
               localStorage.removeItem('user');
-              location.assign('/login.html');
+              location.assign('/login');
             } catch (e) {
               toast((e as Error).message, 'error');
             }
@@ -351,6 +369,20 @@ function SettingsContent() {
       user.role === 'user'
         ? '普通用户始终展示权限等级，无需设置。'
         : '关闭后，你的权限等级标签将不在评价等位置显示。',
+    ticketContentEditor: (
+      <TicketMarkdownEditor
+        id="ticketContent"
+        name="ticketContent"
+        value={ticketContent}
+        onChange={setTicketContent}
+        maxLength={2000}
+        required
+        textareaRef={ticketContentRef}
+        activeTab={ticketEditorTab}
+        onTabChange={setTicketEditorTab}
+        placeholder="详细描述问题现象、复现步骤或建议（支持 Markdown 排版）…"
+      />
+    ),
     myTicketFilters: tickets.data?.status_counts?.all ? (
       <div className="ticket-filter-pills" role="group" aria-label="按状态筛选我的工单">
         {(

@@ -1,5 +1,15 @@
 import { SiteLink } from './SiteLink';
-import { roleHues, roleLabels, type Role, type Title, type User } from '@sytime/shared';
+import {
+  roleHues,
+  roleLabels,
+  userPrimaryName,
+  userProfilePath,
+  userSecondaryNickname,
+  type Role,
+  type Title,
+  type User,
+  type UserIdentityLike,
+} from '@sytime/shared';
 import {
   createContext,
   useContext,
@@ -24,9 +34,25 @@ export function Icon({ name, className = '' }: { name: string; className?: strin
     </svg>
   );
 }
+export function UserName({
+  user,
+  className = '',
+}: {
+  user?: UserIdentityLike | null;
+  className?: string;
+}) {
+  const primary = userPrimaryName(user);
+  const nick = userSecondaryNickname(user);
+  return (
+    <span className={`user-name ${className}`.trim()}>
+      <span className="user-name__primary">{primary}</span>
+      {nick && <span className="user-name__nick">{nick}</span>}
+    </span>
+  );
+}
 export function Avatar({ user, size = 'sm' }: { user: Partial<User>; size?: string }) {
   const [broken, setBroken] = useState(false);
-  const label = user.nickname || user.username || '?';
+  const label = userPrimaryName(user);
   const hues = ['teal', 'vermilion', 'ochre', 'bamboo', 'wisteria', 'indigo', 'rose'];
   return (
     <span
@@ -67,19 +93,22 @@ export function UserLine({
   size?: string;
 }) {
   const session = useSession();
-  const href = session.user?.id === user.id ? '/profile.html' : `/user.html?id=${user.id}`;
+  const href = session.user?.id === user.id ? '/profile' : userProfilePath(user);
+  const primary = userPrimaryName(user);
   return (
     <div className="user-line">
       <SiteLink
         className="user-avatar user-avatar--link"
         href={href}
-        aria-label={`查看${user.nickname || user.username}的主页`}
+        aria-label={`查看${primary}的主页`}
       >
         <Avatar user={user} size={size} />
       </SiteLink>
       <div className="user-line__body">
         <div className="user-line__top">
-          <span className="user-line__name">{user.nickname || user.username}</span>
+          <SiteLink href={href} className="user-line__name">
+            <UserName user={user} />
+          </SiteLink>
           <TitleBadge title={user.user_title || user.title} />
           <RoleTag role={user.role} showRole={user.show_role} />
         </div>

@@ -182,6 +182,17 @@ function validate(db, user, value, target) {
     if (!id || !images.includes(id)) throw error(422, '正文图片请通过编辑器拖入、粘贴或上传');
   }
   conflict(db, [title, ...aliases], target?.id);
+  let sourceSubmissionId = null;
+  if (value.source_submission_id != null && value.source_submission_id !== '') {
+    const candidate = Number(value.source_submission_id);
+    if (Number.isSafeInteger(candidate) && candidate > 0) {
+      const prior = query(
+        db,
+        "SELECT id FROM moderation_requests WHERE id=? AND user_id=? AND kind IN ('wiki_create','wiki_edit') AND status IN ('rejected','withdrawn')",
+      ).get(candidate, user.id);
+      if (prior) sourceSubmissionId = prior.id;
+    }
+  }
   return {
     title,
     aliases,
@@ -196,6 +207,7 @@ function validate(db, user, value, target) {
         : folderPath(db, folder_id)
             .map((f) => f.name)
             .join(' / '),
+    ...(sourceSubmissionId ? { source_submission_id: sourceSubmissionId } : {}),
     ...(target
       ? {
           entry_id: target.id,

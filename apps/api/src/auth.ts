@@ -8,13 +8,17 @@ export function createAuth(db: DatabaseClient, secret: string) {
     let user: {
       id: number | null;
       role: Role;
+      real_name: string;
       username: string | null;
+      nickname: string;
       session_id?: string;
-      auth_source?: string;
+      auth_source?: 'local' | 'sso';
     } = {
       id: null,
       role: 'guest',
+      real_name: '',
       username: null,
+      nickname: '',
     };
     const header = c.req.header('Authorization') ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : getCookie(c, 'sytime_session');
@@ -27,12 +31,14 @@ export function createAuth(db: DatabaseClient, secret: string) {
         }) as jwt.JwtPayload;
         const account = db.$client
           .prepare(
-            `SELECT u.id,u.username,u.role,u.status,u.session_version,u.sso_subject FROM users u JOIN account_sessions s ON s.user_id=u.id WHERE s.id=? AND s.expires_at>unixepoch() AND s.version=u.session_version`,
+            `SELECT u.id,u.real_name,u.username,u.nickname,u.role,u.status,u.session_version,u.sso_subject FROM users u JOIN account_sessions s ON s.user_id=u.id WHERE s.id=? AND s.expires_at>unixepoch() AND s.version=u.session_version`,
           )
           .get(payload.sid) as
           | {
               id: number;
-              username: string;
+              real_name: string | null;
+              username: string | null;
+              nickname: string | null;
               role: Role;
               status: string;
               session_version: number;
@@ -48,7 +54,9 @@ export function createAuth(db: DatabaseClient, secret: string) {
           user = {
             id: account.id,
             role: account.role,
-            username: account.username,
+            real_name: account.real_name || '',
+            username: account.username || null,
+            nickname: account.nickname || '',
             session_id: payload.sid,
             auth_source: account.sso_subject ? 'sso' : 'local',
           };

@@ -40,6 +40,13 @@ function notifyStaff(db, title, body, target = {}) {
     notify(db, row.id, title, body, target);
 }
 function audit(db, actor, target, action, detail = {}) {
+  const resolveLabel = (id) => {
+    if (!id) return undefined;
+    const row = query(db, 'SELECT id, real_name, username, nickname, sso_subject FROM users WHERE id=?').get(id);
+    if (!row) return undefined;
+    if (row.sso_subject) return row.real_name || row.username || `UID ${row.id}`;
+    return row.username || row.nickname || `UID ${row.id}`;
+  };
   query(db, 'INSERT INTO account_audit(actor_id,target_id,action,detail) VALUES (?,?,?,?)').run(
     actor,
     target,
@@ -48,12 +55,8 @@ function audit(db, actor, target, action, detail = {}) {
       ...detail,
       _actor_id: actor,
       _target_id: target,
-      _actor_name: actor
-        ? query(db, 'SELECT username FROM users WHERE id=?').get(actor)?.username
-        : undefined,
-      _target_name: target
-        ? query(db, 'SELECT username FROM users WHERE id=?').get(target)?.username
-        : undefined,
+      _actor_name: resolveLabel(actor),
+      _target_name: resolveLabel(target),
     }),
   );
 }
@@ -114,6 +117,19 @@ const action = (handler) => async (c) => {
     );
   }
 };
+function resolveUserByIdent(db, ident) {
+  const raw = typeof ident === 'string' ? ident.trim() : String(ident ?? '').trim();
+  if (!raw) return null;
+  if (raw.startsWith('@')) {
+    const handle = raw.slice(1).trim();
+    if (!handle) return null;
+    return query(db, 'SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(handle) || null;
+  }
+  if (/^[1-9]\d*$/.test(raw)) {
+    return query(db, 'SELECT id FROM users WHERE id = ?').get(Number(raw)) || null;
+  }
+  return null;
+}
 module.exports = {
   now,
   error,
@@ -128,4 +144,5 @@ module.exports = {
   verifyPassword,
   action,
   roleWeights,
+  resolveUserByIdent,
 };

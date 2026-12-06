@@ -177,7 +177,7 @@ module.exports = function createApp(root) {
     const accounts = new Map();
     query(
       db,
-      'SELECT id, nickname, avatar_url, role, show_role FROM users WHERE id IN (' +
+      "SELECT id, CASE WHEN sso_subject IS NULL THEN 'local' ELSE 'sso' END AS auth_source, real_name, username, nickname, avatar_url, role, show_role FROM users WHERE id IN (" +
         placeholders +
         ')',
     )
@@ -188,6 +188,9 @@ module.exports = function createApp(root) {
     const titles = equippedTitleMap(db, ids);
     rows.forEach(function (row) {
       const account = accounts.get(row[column]);
+      row.auth_source = account ? account.auth_source : 'local';
+      row.real_name = account ? account.real_name || '' : '';
+      row.username = account ? account.username || null : null;
       row.nickname = account ? account.nickname || '' : '';
       row.avatar_url = account ? account.avatar_url || '' : '';
       row.role = account ? account.role : '';

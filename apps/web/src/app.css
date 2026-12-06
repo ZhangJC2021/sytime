@@ -264,3 +264,111 @@ body[data-page='map'] #root > .campus-page {
 .legal-content section > :last-child {
   margin-bottom: 0;
 }
+
+/* Primary display name (inherits original style) followed by optional grey nickname */
+.user-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.user-name__primary {
+  font-weight: inherit;
+  color: inherit;
+}
+.user-name__nick {
+  font-weight: 400;
+  color: var(--ink-3);
+  font-size: 0.9em;
+}
+.user-line__name,
+.user-line__name:visited,
+.user-line__name:hover {
+  max-width: 24em;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+}
+.user-line__name:hover {
+  text-decoration: underline;
+}
+.user-link-plain,
+.user-link-plain:visited,
+.user-link-plain:hover {
+  color: var(--ink);
+  font-weight: inherit;
+  text-decoration: none;
+}
+.user-link-plain:hover {
+  text-decoration: underline;
+}
+
+.submission-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.submission-row > div:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.submission-row p {
+  margin: 6px 0;
+}
+.submission-row small {
+  color: var(--ink-3);
+}
+.review-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 4px 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.review-status--pending {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.review-status--approved {
+  background: var(--primary-50);
+  color: var(--primary-ink);
+}
+.review-status--rejected {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+.submission-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+.submission-reason {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--red-tint);
+  color: var(--red-ink);
+  border-left: 3px solid var(--red);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .submission-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .submission-row__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

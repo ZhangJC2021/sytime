@@ -54,7 +54,7 @@ export function DishPage() {
     focused && !loadedRows.some((r) => r.id === focused.id) ? [focused, ...loadedRows] : loadedRows;
   return (
     <main id="main" className="main container dish-detail">
-      <SiteLink className="back-link" href="/recipe.html">
+      <SiteLink className="back-link" href="/recipe">
         <Icon name="arrow-left" className="icon--sm" />
         返回菜品与食谱
       </SiteLink>
@@ -139,7 +139,7 @@ export function DishPage() {
             title="没有找到这道菜品"
             description="菜品链接无效，或菜品已不在当前目录中。"
           >
-            <SiteLink className="btn" href="/recipe.html?view=all">
+            <SiteLink className="btn" href="/recipe?view=all">
               返回全部菜品
             </SiteLink>
           </Empty>
@@ -189,7 +189,7 @@ export function DishPage() {
           dish={d}
           onClose={() => setWriter(false)}
           onPublished={(r) => {
-            if (String(r.dish_id) !== id) location.href = `/dish.html?id=${r.dish_id}`;
+            if (String(r.dish_id) !== id) location.href = `/dish?id=${r.dish_id}`;
           }}
         />
       )}

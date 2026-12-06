@@ -652,6 +652,155 @@ try {
   await audit(adminPage, 'Wiki admin');
   await adminPage.screenshot({ path: path.join(output, 'admin.png'), fullPage: true });
   await adminCtx.close();
+
+  // Rejected Wiki edit & create recovery E2E flow
+  await api(`/api/admin/wiki/entries/${id}`, admin.token, { manual_locked: false }, 'PUT');
+  const latestEntry = (await api(`/api/wiki/entries/${id}`, null, null, 'GET')).entry;
+  const rejectedEdit = await api(`/api/wiki/entries/${id}/submissions`, student.token, {
+    title: latestEntry.title,
+    aliases: latestEntry.aliases,
+    markdown: latestEntry.markdown + '\n\n待被打回的草稿段落。',
+    folder_id: latestEntry.folder_id,
+    sources: [],
+    images: latestEntry.images,
+    summary: '尝试补充夜间开放说明',
+    base_revision_id: latestEntry.current_revision_id,
+  });
+  await api(`/api/admin/reviews/${rejectedEdit.id}/decision`, admin.token, {
+    decision: 'reject',
+    reason: '请补充具体夜间开放时间段',
+  });
+  const rejectedCreate = await api('/api/wiki/entries', student.token, {
+    title: '社团招新指南',
+    aliases: ['百团大战'],
+    markdown: '## 招新简介\n\n每年秋季举办。',
+    folder_id: memories.id,
+    sources: [],
+    images: [],
+    summary: '新建社团招新指南',
+  });
+  await api(`/api/admin/reviews/${rejectedCreate.id}/decision`, admin.token, {
+    decision: 'reject',
+    reason: '请补充招新地点说明',
+  });
+
+  // 1. Recover rejected edit from My Submissions (/profile?submission=...#submissions)
+  const { ctx: recoveryCtx, page: recoveryPage } = await context(student, 1440, 'light');
+  await recoveryPage.goto(base + `/profile?submission=${rejectedEdit.id}#submissions`);
+  await recoveryPage.getByText('请补充具体夜间开放时间段', { exact: true }).waitFor();
+  await audit(recoveryPage, 'Profile My Submissions focused rejected wiki edit');
+  await recoveryPage.screenshot({
+    path: path.join(output, 'profile-submissions.png'),
+    fullPage: true,
+  });
+  await recoveryPage.getByRole('button', { name: `查看详情 申请 #${rejectedEdit.id}` }).click();
+  await recoveryPage.locator('#submissionDetail').waitFor();
+  await recoveryPage.getByRole('tab', { name: '差异对比', exact: true }).waitFor();
+  await audit(recoveryPage, 'Profile My Submissions wiki detail dialog');
+  await recoveryPage.keyboard.press('Escape');
+  const reeditLink = recoveryPage.getByRole('link', {
+    name: `重新编辑 申请 #${rejectedEdit.id}`,
+  });
+  await reeditLink.waitFor();
+  await reeditLink.click();
+  await recoveryPage.getByText(`正在重新编辑未通过的申请 #${rejectedEdit.id}`).waitFor();
+  await recoveryPage.getByText('审核说明：请补充具体夜间开放时间段').waitFor();
+  const recoverInput = recoveryPage.getByLabel('Markdown 正文', { exact: true });
+  check(
+    (await recoverInput.inputValue()).includes('待被打回的草稿段落。'),
+    'rejected edit draft content restored from My Submissions',
+  );
+  await audit(recoveryPage, 'Wiki rejected draft recovery desktop');
+  await recoveryPage.screenshot({
+    path: path.join(output, 'editor-rejected-recovery.png'),
+    fullPage: true,
+  });
+  await recoveryPage.setViewportSize({ width: 390, height: 950 });
+  await audit(recoveryPage, 'Wiki rejected draft recovery mobile');
+  await recoveryPage.setViewportSize({ width: 1440, height: 950 });
+
+  // Collapse and reopen rejection reason banner
+  await recoveryPage.getByRole('button', { name: '收起说明', exact: true }).click();
+  await recoveryPage.getByRole('button', { name: '查看审核说明', exact: true }).click();
+  await recoveryPage.getByText('审核说明：请补充具体夜间开放时间段').waitFor();
+
+  // Revise and resubmit the recovered edit
+  await recoverInput.fill(
+    latestEntry.markdown + '\n\n夜间开放时间：18:30–21:00。\n',
+  );
+  await recoveryPage.getByRole('button', { name: '提交审核 (1)', exact: true }).click();
+  await recoveryPage.locator('.wiki-submit-dialog[open]').waitFor();
+  check(
+    (await recoveryPage.getByLabel('附言 / 编辑摘要（必填）').inputValue()) === '尝试补充夜间开放说明',
+    'previous edit summary restored into commit note',
+  );
+  await recoveryPage.getByLabel('附言 / 编辑摘要（必填）').fill('补充具体夜间开放时间段');
+  await recoveryPage.getByRole('button', { name: '确认提交', exact: true }).click();
+  await recoveryPage.getByText('词条修改已提交审核', { exact: true }).waitFor();
+
+  // 2. Recover rejected wiki_create from sidebar "已退回草稿" section
+  await recoveryPage.getByRole('button', { name: '继续编辑其他词条', exact: true }).click();
+  await recoveryPage.getByRole('button', { name: /已退回草稿/ }).waitFor();
+  await recoveryPage
+    .getByRole('button', { name: `恢复未通过的申请 #${rejectedCreate.id}「社团招新指南」` })
+    .click();
+  await recoveryPage.getByText(`正在重新编辑未通过的申请 #${rejectedCreate.id}`).waitFor();
+  check(
+    (await recoveryPage.locator('#wiki-entry-title').inputValue()) === '社团招新指南' &&
+      (await recoverInput.inputValue()).includes('每年秋季举办。'),
+    'rejected wiki_create restored from sidebar panel',
+  );
+  await recoverInput.fill('## 招新简介\n\n每年秋季在广场举办。');
+  await recoveryPage.getByRole('button', { name: '提交审核 (1)', exact: true }).click();
+  await recoveryPage.locator('.wiki-submit-dialog[open]').waitFor();
+  await recoveryPage.getByRole('button', { name: '确认提交', exact: true }).click();
+  await recoveryPage.getByText('词条已提交审核', { exact: true }).waitFor();
+  await recoveryCtx.close();
+
+  // 3. Direct visit to /wiki-edit?id=... shows contextual recovery banner when an edit was rejected
+  const pendingBare = query(
+    db,
+    "SELECT id FROM moderation_requests WHERE kind='wiki_edit' AND subject_key=? AND status='pending'",
+  ).get(String(bare.published_id));
+  if (pendingBare) {
+    await api(`/api/admin/reviews/${pendingBare.id}/decision`, admin.token, {
+      decision: 'approve',
+    });
+  }
+  const latestForBanner = (await api(`/api/wiki/entries/${bare.published_id}`, null, null, 'GET'))
+    .entry;
+  const rejectedBareEdit = await api(
+    `/api/wiki/entries/${bare.published_id}/submissions`,
+    student.token,
+    {
+      title: latestForBanner.title,
+      aliases: [],
+      markdown: '被退回的随笔草稿内容。',
+      folder_id: latestForBanner.folder_id,
+      sources: [],
+      images: [],
+      summary: '修改随笔',
+      base_revision_id: latestForBanner.current_revision_id,
+    },
+  );
+  await api(`/api/admin/reviews/${rejectedBareEdit.id}/decision`, admin.token, {
+    decision: 'reject',
+    reason: '段落过短，请再扩充',
+  });
+  const { ctx: bannerCtx, page: bannerPage } = await context(student, 1440, 'dark');
+  await bannerPage.goto(base + `/wiki-edit.html?id=${bare.published_id}`);
+  await bannerPage
+    .getByText(`你对此词条的修改申请未通过审核（申请 #${rejectedBareEdit.id}）`)
+    .waitFor();
+  await audit(bannerPage, 'Wiki contextual recovery banner dark');
+  await bannerPage.getByRole('button', { name: '恢复上次草稿', exact: true }).click();
+  check(
+    (await bannerPage.getByLabel('Markdown 正文', { exact: true }).inputValue()) ===
+      '被退回的随笔草稿内容。',
+    'contextual banner restores rejected edit directly inside editor',
+  );
+  await bannerCtx.close();
+
   assert.deepEqual(errors, []);
   console.log(`Wiki browser checks passed: ${checks}; screenshots: ${output}`);
 } finally {

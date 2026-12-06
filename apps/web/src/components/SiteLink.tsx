@@ -6,6 +6,8 @@ export const NavigationScope = createContext<Scope>('section');
 type Props = ComponentProps<'a'> & { scope?: Scope; back?: boolean };
 
 /** Native anchors for documents/fragments; router links provide intent preloading for pages. */
+const INTERNAL_ROUTE =
+  /^\/(?:(?:[a-z0-9_-]+(?:\.html)?)|user\/(?:@[A-Za-z0-9_-]{1,32}|[1-9]\d*))?$/;
 export function SiteLink({ href, scope: explicitScope, back = false, onClick, ...props }: Props) {
   const scope = useContext(NavigationScope);
   const from = useDisplayedLocation();
@@ -15,7 +17,7 @@ export function SiteLink({ href, scope: explicitScope, back = false, onClick, ..
     !href ||
     href.startsWith('#') ||
     target.origin !== location.origin ||
-    !/^\/(?:[a-z_-]+\.html)?$/.test(target.pathname) ||
+    !INTERNAL_ROUTE.test(target.pathname) ||
     props.download ||
     (props.target && props.target !== '_self')
   ) {

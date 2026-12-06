@@ -17,7 +17,7 @@ export interface AppRelease {
   latest?: boolean;
 }
 
-const PREVIOUS_ANDROID_RELEASE: AppRelease = {
+const FIRST_ANDROID_RELEASE: AppRelease = {
   id: 'android-1.0.1',
   platform: 'android',
   platformLabel: 'Android',
@@ -30,14 +30,25 @@ const PREVIOUS_ANDROID_RELEASE: AppRelease = {
   downloadName: 'sytime-android-1.0.1.apk',
 };
 
-export const LATEST_ANDROID_RELEASE: AppRelease = {
-  ...PREVIOUS_ANDROID_RELEASE,
+const PREVIOUS_ANDROID_RELEASE: AppRelease = {
+  ...FIRST_ANDROID_RELEASE,
   id: 'android-1.0.2',
   version: 'v1.0.2',
   size: '3.9 MB',
   notes: '更新关于页面成员姓名与头像，包含当前客户端改进',
   href: '/downloads/sytime-android-1.0.2.apk',
   downloadName: 'sytime-android-1.0.2.apk',
+};
+
+export const LATEST_ANDROID_RELEASE: AppRelease = {
+  ...PREVIOUS_ANDROID_RELEASE,
+  id: 'android-1.0.3',
+  version: 'v1.0.3',
+  size: '3.9 MB',
+  date: '2026-12-04',
+  notes: '账号系统更新与客户端改进',
+  href: '/downloads/sytime-android-1.0.3.apk',
+  downloadName: 'sytime-android-1.0.3.apk',
   latest: true,
 };
 
@@ -56,7 +67,12 @@ export const LATEST_IOS_RELEASE: AppRelease = {
 
 export const APP_PLATFORMS: AppRelease[] = [LATEST_IOS_RELEASE, LATEST_ANDROID_RELEASE];
 
-export const APP_RELEASE_HISTORY: AppRelease[] = [LATEST_ANDROID_RELEASE, PREVIOUS_ANDROID_RELEASE, LATEST_IOS_RELEASE];
+export const APP_RELEASE_HISTORY: AppRelease[] = [
+  LATEST_ANDROID_RELEASE,
+  PREVIOUS_ANDROID_RELEASE,
+  FIRST_ANDROID_RELEASE,
+  LATEST_IOS_RELEASE,
+];
 
 interface NavigatorLike {
   userAgent?: string;

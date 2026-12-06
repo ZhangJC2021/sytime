@@ -43,6 +43,7 @@ const CLIENT_LABELS = {
 const ROLE_LABELS = {
   operator: '运营者',
   admin: '管理员',
+  teacher: '教师',
   student: '学生',
   user: '普通用户',
 };
@@ -115,6 +116,7 @@ function normalizePage(raw) {
     .toLowerCase();
   if (cleaned === '' || cleaned === 'home') cleaned = 'index';
   if (cleaned === 'login-password') cleaned = 'login';
+  if (cleaned.startsWith('user/')) cleaned = 'user';
   return Object.hasOwn(PAGE_LABELS, cleaned) ? cleaned : '';
 }
 
