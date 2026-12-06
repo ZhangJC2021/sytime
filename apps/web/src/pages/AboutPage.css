@@ -44,17 +44,17 @@ body[data-page='about'] {
   text-align: center;
 }
 .about-intro h1 {
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 700;
 }
 .about-intro p {
   max-width: 700px;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.6;
   color: var(--about-paragraph);
 }
 .about-page h2 {
-  font-size: 24px;
+  font-size: var(--fs-2xl);
   font-weight: 600;
 }
 .about-values {
@@ -89,11 +89,11 @@ body[data-page='about'] {
   margin-bottom: 8px;
 }
 .about-value h3 {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 600;
 }
 .about-value p {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: var(--about-paragraph);
 }
@@ -113,7 +113,7 @@ body[data-page='about'] {
   background: none;
   border: none;
   border-radius: 0;
-  font: 500 14px / normal var(--font-sans);
+  font: 500 var(--fs-md) / normal var(--font-sans);
   color: var(--about-label);
   cursor: pointer;
   padding: 4px 0;
@@ -183,7 +183,7 @@ body[data-page='about'] {
   gap: 8px;
 }
 .about-member h3 {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   letter-spacing: -0.16px;
   overflow: hidden;
@@ -191,7 +191,7 @@ body[data-page='about'] {
   white-space: nowrap;
 }
 .about-member p {
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 500;
   color: var(--about-paragraph);
   letter-spacing: -0.14px;

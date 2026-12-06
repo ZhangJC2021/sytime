@@ -30,17 +30,17 @@
   border-radius: 12px;
 }
 .admin-brand strong {
-  font-size: 16px;
+  font-size: 1rem;
   display: block;
 }
 .admin-brand small {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   margin-top: 4px;
 }
 .admin-nav-label {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   padding: 0 14px;
   letter-spacing: 0.08em;
@@ -60,7 +60,7 @@
   background: transparent;
   color: var(--ink-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
   min-height: 44px;
@@ -78,19 +78,19 @@
   background: var(--primary);
   color: white;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 2px 6px;
 }
 .admin-sidebar__foot {
   margin-top: auto;
   border-top: 1px solid var(--line);
   padding: 24px 10px 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .admin-sidebar__foot small {
   display: block;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 0.625rem;
   margin-top: 8px;
 }
 .admin-online {
@@ -114,12 +114,12 @@
   border-bottom: 1px solid var(--line);
 }
 .admin-topbar p {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   margin-bottom: 6px;
 }
 .admin-topbar h1 {
-  font-size: 23px;
+  font-size: 1.4375rem;
   margin: 0;
   font-weight: 650;
 }
@@ -136,18 +136,18 @@
   background-image: radial-gradient(ellipse at 100% 0, var(--primary-100), transparent 65%);
 }
 .admin-eyebrow {
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.13em;
   color: var(--primary-ink);
   font-weight: 650;
 }
 .admin-welcome h2 {
-  font-size: 25px;
+  font-size: 1.5625rem;
   line-height: 1.5;
   margin: 14px 0 10px;
 }
 .admin-welcome p {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
   margin: 0 0 24px;
 }
@@ -173,7 +173,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .admin-metric > span svg {
@@ -181,7 +181,7 @@
 }
 .admin-metric strong {
   display: block;
-  font-size: 32px;
+  font-size: 2rem;
   font-variant-numeric: tabular-nums;
   margin: 14px 0;
 }
@@ -190,7 +190,7 @@
   align-items: center;
   gap: 5px;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .admin-panel {
   background: var(--surface);
@@ -209,13 +209,13 @@
   flex-wrap: wrap;
 }
 .admin-panel__head h2 {
-  font-size: 16px;
+  font-size: 1rem;
   margin: 0;
   font-weight: 650;
 }
 .admin-panel__head p,
 .admin-panel__head > span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
   margin: 6px 0 0;
 }
@@ -235,7 +235,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   min-width: 0;
 }
 .admin-toolbar .select {
@@ -251,13 +251,13 @@
 .admin-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: left;
 }
 .admin-table th {
   padding: 14px 24px;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   background: var(--surface-2);
   white-space: nowrap;
@@ -288,7 +288,7 @@
   overflow-wrap: anywhere;
   max-width: 320px;
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .review-status {
   display: inline-flex;
@@ -297,7 +297,7 @@
   padding: 4px 8px;
   background: var(--surface-2);
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 .review-status--pending {
@@ -319,7 +319,7 @@
   gap: 10px;
   padding: 18px 24px;
   border-top: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-2);
 }
 .admin-pagination > span {
@@ -341,10 +341,10 @@
   cursor: pointer;
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .admin-queue-grid strong {
-  font-size: 19px;
+  font-size: 1.1875rem;
   color: var(--primary-ink);
 }
 .admin-user-actions {
@@ -360,7 +360,7 @@
   gap: 12px;
 }
 .admin-ticket h3 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   margin: 0;
 }
 .admin-ticket form {
@@ -388,7 +388,7 @@
   padding-bottom: 12px;
 }
 .admin-detail dt {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 .admin-detail dd {
@@ -410,7 +410,7 @@
   justify-content: space-between;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .submission-row > div {
   flex: 1;
@@ -439,7 +439,7 @@
   padding: 7px 12px;
   border-radius: 4px;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 550;
 }
 .password-checks li.is-met {
@@ -498,7 +498,7 @@
   .admin-sidebar nav button {
     flex-shrink: 0;
     padding: 10px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
   .admin-sidebar nav button svg {
     display: none;
@@ -507,7 +507,7 @@
     padding: 20px 16px;
   }
   .admin-topbar h1 {
-    font-size: 21px;
+    font-size: 1.3125rem;
   }
   .admin-body {
     padding: 16px;
@@ -517,7 +517,7 @@
     padding: 24px 20px;
   }
   .admin-welcome h2 {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
   .admin-metrics {
     gap: 10px;
@@ -526,7 +526,7 @@
     padding: 16px;
   }
   .admin-metric strong {
-    font-size: 28px;
+    font-size: 1.75rem;
   }
   .admin-panel__head,
   .admin-toolbar,

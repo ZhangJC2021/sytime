@@ -118,11 +118,11 @@ body[data-page='map'] #root > .campus-page {
   .mobile-nav .mobile-nav__link {
     flex: none;
     padding: 0;
-    min-height: 30px;
+    min-height: 1.875rem;
     border-radius: 0;
-    font-size: 24px;
+    font-size: var(--fs-2xl);
     font-weight: 500;
-    line-height: 30px;
+    line-height: 1.25;
     color: var(--ink);
     background: transparent;
   }
@@ -311,7 +311,7 @@ body[data-page='map'] #root > .campus-page {
   justify-content: space-between;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .submission-row > div:first-child {
   flex: 1;
@@ -331,7 +331,7 @@ body[data-page='map'] #root > .campus-page {
   padding: 4px 8px;
   background: var(--surface-2);
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 .review-status--pending {
@@ -360,7 +360,7 @@ body[data-page='map'] #root > .campus-page {
   background: var(--red-tint);
   color: var(--red-ink);
   border-left: 3px solid var(--red);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 @media (max-width: 640px) {
   .submission-row {

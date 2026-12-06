@@ -12,7 +12,7 @@
 }
 
 .analytics-head__meta {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
   margin: 4px 0 0;
 }
@@ -44,7 +44,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 
@@ -53,7 +53,7 @@
 }
 
 .analytics-kpi__value {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 700;
   line-height: 1.15;
   color: var(--ink);
@@ -61,7 +61,7 @@
 }
 
 .analytics-kpi__sub {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -85,7 +85,7 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 
@@ -100,7 +100,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 
@@ -130,7 +130,7 @@
 
 .analytics-axis-text {
   fill: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -217,7 +217,7 @@
 
 .analytics-hour__label {
   text-align: center;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -244,19 +244,19 @@
 }
 
 .analytics-period__name {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   font-weight: 600;
 }
 
 .analytics-period__range {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 .analytics-period__val {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -273,7 +273,7 @@
   border-radius: 999px;
   background: var(--primary-50);
   color: var(--primary-ink);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -302,12 +302,12 @@
 
 .analytics-card__head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 650;
 }
 
 .analytics-card__head span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 
@@ -333,7 +333,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .analytics-bar-row__name {
@@ -382,7 +382,7 @@
 
 .analytics-details summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--primary-ink);
   font-weight: 600;
   padding: 4px 0;
@@ -425,14 +425,14 @@
 .analytics-select {
   min-height: 30px;
   padding: 4px 28px 4px 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   width: auto;
   max-width: 160px;
 }
 
 .analytics-more-hint {
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 
@@ -468,17 +468,17 @@
 }
 
 .analytics-mini span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 
 .analytics-mini strong {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
 }
 
 .analytics-mini small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -490,14 +490,14 @@
 
 .analytics-subhead {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--ink-2);
 }
 
 .analytics-empty-inline {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
   padding: 8px 0;
 }
@@ -520,7 +520,7 @@
     padding: 14px;
   }
   .analytics-kpi__value {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
   .analytics-panel__body {
     padding: 16px;
@@ -529,7 +529,7 @@
     gap: 2px;
   }
   .analytics-hour__label {
-    font-size: 9px;
+    font-size: 0.5625rem;
   }
   .analytics-periods {
     grid-template-columns: repeat(2, minmax(0, 1fr));
