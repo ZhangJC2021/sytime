@@ -28,7 +28,15 @@ data class ProjectedPlaceLabel(
     val centerX: Float,
     val centerY: Float,
     val selected: Boolean,
-)
+    val widthPx: Float,
+    val heightPx: Float,
+) {
+    fun overlaps(other: ProjectedPlaceLabel): Boolean =
+        abs(centerX - other.centerX) < (widthPx + other.widthPx) / 2 &&
+            abs(centerY - other.centerY) < (heightPx + other.heightPx) / 2
+}
+
+enum class CampusLabelChange { CONTENT, PROJECTION, STYLE }
 
 /**
  * Packed GPU-ready geometry built offline on a background thread from CampusScene.json.
@@ -552,7 +560,8 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
 
     var reduceMotion: Boolean = false
     var onSelectPlace: ((CampusPlace) -> Unit)? = null
-    var onLabelsUpdated: ((List<ProjectedPlaceLabel>) -> Unit)? = null
+    var onLabelsUpdated: ((List<ProjectedPlaceLabel>, CampusLabelChange) -> Unit)? = null
+    var isLabelInteractive: (String) -> Boolean = { true }
     var onCameraSummary: ((String) -> Unit)? = null
 
     private var places: List<CampusPlace> = emptyList()
@@ -565,6 +574,11 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
     private var isOverview = true
     private var lastCommands = intArrayOf(0, 0, 0, 0)
     private var visibleLabels: List<Pair<CampusPlace, RectF>> = emptyList()
+
+    private data class LabelProjection(val camera: CampusCamera, val mode: CampusMapMode, val width: Int, val height: Int)
+
+    private var lastLabelProjection: LabelProjection? = null
+    private var lastLabelPlaces: List<CampusPlace> = emptyList()
 
     // Animation & inertia
     private var animFrom: CampusCamera? = null
@@ -647,6 +661,7 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
     }
 
     fun setScene(scene: CompiledCampusScene?) {
+        if (compiled === scene) return
         compiled = scene
         renderer.compiledScene = scene
         applyCamera()
@@ -910,10 +925,20 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
             if (occupied.any { RectF.intersects(it, padded) }) continue
             occupied.add(rect)
             hitBoxes.add(place to rect)
-            shown.add(ProjectedPlaceLabel(place, px, py, place.id == selectedId))
+            shown.add(ProjectedPlaceLabel(place, px, py, place.id == selectedId, estW, labelH))
         }
+        val projection = LabelProjection(camera, mode, width, height)
+        val change = when {
+            lastLabelProjection == null -> CampusLabelChange.CONTENT
+            projection != lastLabelProjection -> CampusLabelChange.PROJECTION
+            places != lastLabelPlaces -> CampusLabelChange.CONTENT
+            hitBoxes.map { it.first.id } != visibleLabels.map { it.first.id } -> CampusLabelChange.PROJECTION
+            else -> CampusLabelChange.STYLE
+        }
+        lastLabelProjection = projection
+        lastLabelPlaces = places
         visibleLabels = hitBoxes
-        onLabelsUpdated?.invoke(shown)
+        onLabelsUpdated?.invoke(shown, change)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1081,7 +1106,9 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
 
     private fun handleSingleTap(x: Float, y: Float) {
         // 1. Check visible place labels first
-        val labelHit = visibleLabels.firstOrNull { (_, rect) -> rect.contains(x, y) }?.first
+        val labelHit = visibleLabels.firstOrNull { (place, rect) ->
+            rect.contains(x, y) && isLabelInteractive(place.id)
+        }?.first
         if (labelHit != null) {
             onSelectPlace?.invoke(labelHit)
             return
