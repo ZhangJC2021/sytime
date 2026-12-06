@@ -193,6 +193,7 @@ object SytimeLabels {
         "guest" to "访客",
         "user" to "普通用户",
         "student" to "学生",
+        "teacher" to "教师",
         "admin" to "管理员",
         "operator" to "运营者",
     )
@@ -202,7 +203,7 @@ object SytimeLabels {
         "wiki_edit" to "Wiki 修改",
         "nickname" to "昵称变更",
         "signature" to "签名变更",
-        "display_id" to "展示 ID",
+        "username" to "拾光号",
         "avatar" to "头像变更",
         "appeal" to "封禁申诉",
         "dish_review" to "菜品评价",
@@ -221,6 +222,41 @@ object SytimeLabels {
         "active" to "正常",
         "banned" to "已封禁",
     )
+
+    fun userPrimaryName(user: JsonValue, fallback: String = "同学"): String {
+        val realName = user["real_name"].string.trim()
+        val username = user["username"].string.trim()
+        val nickname = user["nickname"].string.trim()
+        val uid = if (user["id"].int > 0) user["id"].int else user["user_id"].int
+        if (user["auth_source"].string == "sso" || realName.isNotEmpty()) {
+            if (realName.isNotEmpty()) return realName
+            if (nickname.isNotEmpty()) return nickname
+            if (username.isNotEmpty()) return username
+            return if (uid > 0) "UID $uid" else fallback
+        }
+        if (username.isNotEmpty()) return username
+        if (nickname.isNotEmpty()) return nickname
+        return if (uid > 0) "UID $uid" else fallback
+    }
+
+    fun userSecondaryNickname(user: JsonValue): String {
+        val nick = user["nickname"].string.trim()
+        if (nick.isEmpty()) return ""
+        return if (nick == userPrimaryName(user)) "" else nick
+    }
+
+    fun userHandleLabel(user: JsonValue): String {
+        val handle = user["username"].string.trim()
+        if (handle.isNotEmpty()) return "@$handle"
+        val uid = if (user["id"].int > 0) user["id"].int else user["user_id"].int
+        return if (uid > 0) "UID $uid" else ""
+    }
+
+    fun normalizeDefaultPage(raw: String): String = when (raw.trim()) {
+        "/map", "map", "map.html" -> "/map"
+        "/recipe", "recipe", "recipe.html" -> "/recipe"
+        else -> "/"
+    }
 
     val ticketStatusNames = linkedMapOf(
         "pending" to "待处理",

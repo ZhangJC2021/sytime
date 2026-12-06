@@ -270,7 +270,7 @@ fun LoginDialog(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("用户名") },
+                        label = { Text("拾光号") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
@@ -422,7 +422,7 @@ private fun LoginConsentBlock(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable { app.openExternalUrl(context, "${app.origin}/terms.html") },
+                        modifier = Modifier.clickable { app.openExternalUrl(context, "${app.origin}/terms") },
                     )
                     Text("和", style = MaterialTheme.typography.bodyMedium)
                     Text(
@@ -430,7 +430,7 @@ private fun LoginConsentBlock(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable { app.openExternalUrl(context, "${app.origin}/privacy.html") },
+                        modifier = Modifier.clickable { app.openExternalUrl(context, "${app.origin}/privacy") },
                     )
                 }
             }

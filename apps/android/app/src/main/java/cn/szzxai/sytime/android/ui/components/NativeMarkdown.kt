@@ -428,7 +428,7 @@ object NativeMarkdownParser {
             val target = match.groupValues[1].trim()
             val label = match.groupValues[2].ifEmpty { target }
             val queryKey = if (target.toIntOrNull() != null) "id" else "q"
-            val path = SytimeApiClient.path("/wiki.html", mapOf(queryKey to target))
+            val path = SytimeApiClient.path("/wiki", mapOf(queryKey to target))
             "[$label]($path)"
         }
 

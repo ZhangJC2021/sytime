@@ -414,7 +414,7 @@ fun AdminReviewsScreen(
                                             Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                                         }
                                         Text(
-                                            "申请人：${row.text("nickname", row["username"].string)} (@${row["username"].string}) · ${SytimeDate.display(row["created_at"])}",
+                                            "申请人：${SytimeLabels.userPrimaryName(row)} (${SytimeLabels.userHandleLabel(row)}) · ${SytimeDate.display(row["created_at"])}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -478,7 +478,7 @@ fun AdminReviewDetailScreen(
                 val req = data["request"]
                 val payload = req["payload"]
                 val status = req["status"].string
-                val applicantName = req.text("nickname", req["username"].string)
+                val applicantName = SytimeLabels.userPrimaryName(req)
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -514,7 +514,7 @@ fun AdminReviewDetailScreen(
                                     },
                                 )
                                 Text(
-                                    "用户名：@${req["username"].string} · 展示 ID：${req["display_id"].string} · 账号状态：${SytimeLabels.statusNames[req.text("applicant_status", "active")] ?: "正常"}",
+                                    "拾光号：${SytimeLabels.userHandleLabel(req)} · UID ${req["user_id"].int} · 账号状态：${SytimeLabels.statusNames[req.text("applicant_status", "active")] ?: "正常"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -621,7 +621,7 @@ fun AdminReviewDetailScreen(
                                     Text("处理结果", style = MaterialTheme.typography.titleMedium)
                                     Text("处理说明：${req.text("reason", "无补充说明")}")
                                     Text("处理时间：${SytimeDate.display(req["reviewed_at"])}", style = MaterialTheme.typography.bodySmall)
-                                    val reviewerName = req.text("reviewer_nickname", req["reviewer_username"].string)
+                                    val reviewerName = req.text("reviewer_real_name", req.text("reviewer_username", req["reviewer_nickname"].string))
                                     if (reviewerName.isNotEmpty()) {
                                         Text("审核人：$reviewerName", style = MaterialTheme.typography.bodySmall)
                                     }
@@ -642,7 +642,7 @@ fun AdminReviewDetailScreen(
                         text = {
                             Text(
                                 buildString {
-                                    append("申请人：$applicantName (@${req["username"].string})\n")
+                                    append("申请人：$applicantName (${SytimeLabels.userHandleLabel(req)})\n")
                                     if (decision == "approve") {
                                         append("通过后立即生效并通知申请人。")
                                     } else {
@@ -852,7 +852,7 @@ fun AdminUsersScreen(
                                 ) {
                                     PersonRow(app = app, user = user)
                                     Text(
-                                        "@${user["username"].string} · ID ${user["display_id"].string} · ${SytimeLabels.statusNames[user["status"].string] ?: user["status"].string}",
+                                        "${SytimeLabels.userHandleLabel(user)} · UID ${user["id"].int} · ${SytimeLabels.statusNames[user["status"].string] ?: user["status"].string}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -887,7 +887,7 @@ fun AdminUserDetailScreen(
     var revision by remember { mutableIntStateOf(0) }
 
     fun canManage(target: JsonValue): Boolean {
-        val weights = mapOf("user" to 1, "student" to 2, "admin" to 3, "operator" to 4)
+        val weights = mapOf("user" to 1, "student" to 2, "teacher" to 2, "admin" to 3, "operator" to 4)
         return userId != app.user["id"].int &&
             (weights[app.user["role"].string] ?: 0) > (weights[target["role"].string] ?: 9)
     }
@@ -907,7 +907,7 @@ fun AdminUserDetailScreen(
                             Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PersonRow(app = app, user = user, onClick = { onNavigate(AppRoute.Profile(userId)) })
                                 Text("状态：${SytimeLabels.statusNames[user["status"].string] ?: user["status"].string}")
-                                Text("展示 ID：${user["display_id"].string}")
+                                Text("拾光号：${SytimeLabels.userHandleLabel(user)}")
                                 if (user["auth_source"].string == "sso") {
                                     Text("新生号：${user.text("student_number", "未提供")} · 班级：${user.text("class_name", "未提供")}")
                                 }
@@ -1187,7 +1187,7 @@ fun AdminTicketsScreen(
                                         )
                                     }
                                     Text(
-                                        "提交人：${t["author"].text("nickname", t["username"].string)} · 优先级 ${SytimeLabels.ticketPriorities[pri] ?: pri} · ${t["reply_count"].int} 回复",
+                                        "提交人：${SytimeLabels.userPrimaryName(t["author"], t["username"].string)} · 优先级 ${SytimeLabels.ticketPriorities[pri] ?: pri} · ${t["reply_count"].int} 回复",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
