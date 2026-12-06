@@ -194,7 +194,7 @@ export function RecipePage() {
     return (
       <article className="menu-dish" key={r.record_key} data-dish-id={r.dish_id}>
         <div className="menu-dish__top">
-          <SiteLink href={'/dish.html?id=' + r.dish_id} className="menu-dish__name">
+          <SiteLink href={'/dish?id=' + r.dish_id} className="menu-dish__name">
             {r.name}
           </SiteLink>
           {r.spicy === true && (
@@ -642,7 +642,7 @@ export function ReviewCard({
       tabIndex={-1}
       className={`card dish-review review-target${highlighted ? ' is-highlighted' : ''}`}
     >
-      {r.name && <SiteLink href={'/dish.html?id=' + r.dish_id}>{r.name}</SiteLink>}
+      {r.name && <SiteLink href={'/dish?id=' + r.dish_id}>{r.name}</SiteLink>}
       <header className="dish-review__head">
         <UserLine user={{ ...r, id: r.user_id }} time={r.created_at} />
         <Stars rating={r.rating} />

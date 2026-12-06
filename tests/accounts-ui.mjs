@@ -31,10 +31,10 @@ try {
       body: { description: `第 ${index + 1} 次调整：` + '较长的变更说明'.repeat(4) },
     })).status, 200);
   }
-  const request = await f.site.api('/api/user/display_id', {
+  const request = await f.site.api('/api/user/nickname', {
     method: 'PUT',
     token: user.token,
-    body: { display_id: 'campus_ui' },
+    body: { nickname: 'campus_ui' },
   });
   assert.equal(request.status, 202);
   for (const [width, theme] of [
@@ -44,7 +44,7 @@ try {
     [390, 'dark'],
   ]) {
     const { ctx, page } = await f.context(null, { width, theme });
-    await page.goto(f.site.base + '/login.html');
+    await page.goto(f.site.base + '/login');
     f.check(await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).isVisible(), 'SSO login is visible');
     f.check((await page.locator('#loginForm,input[name=username],input[name=password]').count()) === 0, 'login selection has no credential inputs');
     f.check((await page.getByRole('link', { name: '立即注册', exact: true }).count()) === 0, 'registration entry removed');
@@ -56,7 +56,7 @@ try {
     await page.locator('#username').fill(operator.username);
     await page.locator('#loginConsent').check();
     await page.locator('#submitBtn').click();
-    await page.waitForURL('**/index.html');
+    await page.waitForURL(f.site.base + '/');
     f.check(
       (await page.evaluate(() => localStorage.getItem('token'))) === 'session',
       'JWT is not stored in localStorage',
@@ -66,7 +66,7 @@ try {
       cookies.some((c) => c.name === 'sytime_session' && c.httpOnly && c.sameSite === 'Lax'),
       'HttpOnly SameSite session',
     );
-    await page.goto(f.site.base + '/admin.html');
+    await page.goto(f.site.base + '/admin');
     await page.locator('.admin-welcome').waitFor();
     await f.audit(page, 'admin overview ' + width + theme);
     await page.screenshot({
@@ -155,7 +155,7 @@ try {
     await page.getByRole('button', { name: '审核中心', exact: true }).click();
     await page.getByRole('button', { name: '查看详情', exact: true }).first().waitFor();
     f.check(
-      await page.locator('.review-item').first().getByText('测试_user', { exact: false }).isVisible(),
+      await page.locator('.review-item').first().getByText('ui_user', { exact: false }).first().isVisible(),
       'review list shows applicant display name',
     );
     f.check(
@@ -177,10 +177,10 @@ try {
     await ctx.close();
   }
   const { ctx, page } = await f.context(operator, { cookie: true });
-  await page.goto(f.site.base + '/admin.html#reviews');
-  await page.getByRole('button', { name: /展示 ID/ }).click();
+  await page.goto(f.site.base + '/admin#reviews');
+  await page.getByRole('button', { name: /昵称/ }).click();
   f.check(
-    (await page.getByRole('button', { name: /展示 ID/ }).getAttribute('aria-pressed')) === 'true',
+    (await page.getByRole('button', { name: /昵称/ }).getAttribute('aria-pressed')) === 'true',
     'scope chip activates selected review kind',
   );
   await page.getByRole('button', { name: '查看详情', exact: true }).click();
@@ -191,15 +191,15 @@ try {
     'approval confirmation displays submitted content',
   );
   f.check(
-    await page.locator('.dialog--confirm').getByText('测试_user', { exact: false }).isVisible(),
+    await page.locator('.dialog--confirm').getByText('ui_user', { exact: false }).first().isVisible(),
     'approval confirmation displays applicant name',
   );
   await page.locator('.dialog--confirm button[type=submit]').click();
   await page.waitForFunction(() => !document.querySelector('#reviewDetail'));
   f.check(
-    (await f.site.api('/api/users/' + user.user.id + '/profile')).data.user.display_id ===
+    (await f.site.api('/api/users/' + user.user.id + '/profile')).data.user.nickname ===
       'campus_ui',
-    'approval publishes display ID',
+    'approval publishes nickname',
   );
   await page.getByRole('tab', { name: /已通过/ }).click();
   await page.locator('.review-item').first().waitFor();
@@ -213,7 +213,7 @@ try {
     'approved list item still displays submitted content',
   );
   f.check(
-    await page.locator('.review-item').first().getByText('测试rator', { exact: false }).isVisible(),
+    await page.locator('.review-item').first().getByText('ui_operator', { exact: false }).first().isVisible(),
     'approved list item displays reviewer name',
   );
   await page.getByRole('button', { name: '查看详情', exact: true }).first().click();
@@ -223,7 +223,7 @@ try {
     'approved detail dialog displays submitted content',
   );
   f.check(
-    await page.locator('#reviewDetail').getByText('测试rator', { exact: false }).first().isVisible(),
+    await page.locator('#reviewDetail').getByText('ui_operator', { exact: false }).first().isVisible(),
     'approved detail dialog displays reviewer name',
   );
   await page.screenshot({ path: path.join(output, 'review-approved-detail.png') });
@@ -231,15 +231,21 @@ try {
   await page.keyboard.press('Escape');
   await ctx.close();
   const regular = await f.context(user, { cookie: true, width: 390 });
-  await regular.page.goto(f.site.base + '/profile.html');
+  await regular.page.goto(f.site.base + '/profile');
+  await regular.page.locator('#submissionsNav').click();
   await regular.page.getByRole('heading', { name: '我的申请', exact: true }).waitFor();
-  f.check(
-    await regular.page.getByText('已通过', { exact: true }).isVisible(),
-    'owner sees approved history',
-  );
+  const approvedPill = regular.page
+    .locator('.review-item .review-status')
+    .getByText('已通过', { exact: true });
+  await approvedPill.waitFor();
+  f.check(await approvedPill.isVisible(), 'owner sees approved history in dedicated submissions tab');
+  await regular.page.getByRole('button', { name: /查看详情/ }).first().click();
+  await regular.page.locator('#submissionDetail').waitFor();
+  await f.audit(regular.page, 'profile submission detail dialog');
+  await regular.page.keyboard.press('Escape');
   await f.audit(regular.page, 'profile applications');
   f.check((await regular.page.locator('a[href="/student_verify.html"]').count()) === 0, 'student verification links removed');
-  await regular.page.goto(f.site.base + '/admin.html');
+  await regular.page.goto(f.site.base + '/admin');
   await regular.page.getByText('暂无权限访问管理后台', { exact: true }).waitFor();
   f.check(
     await regular.page.getByText('暂无权限访问管理后台', { exact: true }).isVisible(),
@@ -247,22 +253,22 @@ try {
   );
   await regular.ctx.close();
   const staff = await f.context(admin, { cookie: true });
-  await staff.page.goto(f.site.base + '/admin.html#audit');
+  await staff.page.goto(f.site.base + '/admin#audit');
   await staff.page.getByRole('heading', { name: '工作概览', exact: true }).waitFor();
   f.check((await staff.page.getByRole('button', { name: '操作记录', exact: true }).count()) === 0, 'admin has no audit navigation');
   f.check((await staff.page.getByRole('button', { name: '统计分析', exact: true }).count()) === 1, 'admin has analytics navigation');
-  await staff.page.goto(f.site.base + '/admin.html#analytics');
+  await staff.page.goto(f.site.base + '/admin#analytics');
   await staff.page.getByRole('heading', { name: '运营统计分析', exact: true }).waitFor();
   f.check(
     await staff.page.getByRole('heading', { name: '运营统计分析', exact: true }).isVisible(),
     'admin can access analytics panel via direct hash',
   );
-  await staff.page.goto(f.site.base + '/admin.html');
+  await staff.page.goto(f.site.base + '/admin');
   await staff.page.getByRole('heading', { name: '工作概览', exact: true }).waitFor();
   await staff.page.getByRole('button', { name: /今日已处理/ }).click();
   await staff.page.getByRole('heading', { name: '审核中心', exact: true }).waitFor();
-  await staff.page.goto(f.site.base + '/admin.html#users');
-  await staff.page.getByPlaceholder('用户名、姓名、昵称或展示 ID').fill('ui_operator');
+  await staff.page.goto(f.site.base + '/admin#users');
+  await staff.page.getByPlaceholder('真实姓名、昵称、拾光号或 UID').fill('ui_operator');
   await staff.page.getByText('没有匹配的账号', { exact: true }).waitFor();
   f.check(
     (await staff.page.getByText('@ui_operator', { exact: false }).count()) === 0,
@@ -276,7 +282,7 @@ try {
   });
   assert.equal(banned.status, 200);
   const ban = await f.context(null);
-  await ban.page.goto(f.site.base + '/login.html');
+  await ban.page.goto(f.site.base + '/login');
   await ban.page.locator('#loginConsent').check();
   await ban.page.getByRole('link', { name: '使用账号密码登录', exact: true }).click();
   await ban.page.locator('#username').fill(user.username);

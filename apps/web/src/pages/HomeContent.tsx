@@ -32,7 +32,7 @@ export function HomeContent() {
             <br className="desktop-break"></br>
             {'我们致力于整合分散的校园资讯，让每一份信息都触手可及。'}
           </p>
-          <SiteLink className="btn btn--sm" href="about.html">
+          <SiteLink className="btn btn--sm" href="/about">
             {'了解更多'}
           </SiteLink>
         </section>
@@ -77,7 +77,7 @@ export function HomeContent() {
               <div>
                 <div className="landing-accordion__inner">
                   {'分享喜欢的小店，为下一位同学留下真实的美食体验。'}
-                  <SiteLink href="shops.html">{'去三元坊必吃榜'}</SiteLink>
+                  <SiteLink href="/shops">{'去三元坊必吃榜'}</SiteLink>
                 </div>
               </div>
             </details>
@@ -91,9 +91,9 @@ export function HomeContent() {
               <div>
                 <div className="landing-accordion__inner">
                   {'为吃过的菜写下真实评价，也把三元坊值得一去的小店推荐给大家。'}
-                  <SiteLink href="shops.html">{'发现周边美食'}</SiteLink>
+                  <SiteLink href="/shops">{'发现周边美食'}</SiteLink>
                   {'，或'}
-                  <SiteLink href="recipe.html">{'评价食堂菜品'}</SiteLink>
+                  <SiteLink href="/recipe">{'评价食堂菜品'}</SiteLink>
                   {'。'}
                 </div>
               </div>
@@ -108,7 +108,7 @@ export function HomeContent() {
               <div>
                 <div className="landing-accordion__inner">
                   {'发现信息有误，或有新的想法？登录后提交工单，我们会在站内回复。'}
-                  <SiteLink href="settings.html#tickets">{'提交反馈'}</SiteLink>
+                  <SiteLink href="/settings#tickets">{'提交反馈'}</SiteLink>
                 </div>
               </div>
             </details>

@@ -1,5 +1,5 @@
 import { SiteLink } from './SiteLink';
-import { atLeast, roleLabels } from '@sytime/shared';
+import { atLeast, roleLabels, userHandleLabel } from '@sytime/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import {
@@ -14,13 +14,13 @@ import { flushSync } from 'react-dom';
 import { endpoint } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useTheme } from '../lib/theme';
-import { Avatar, Icon, useToast } from './ui';
+import { Avatar, Icon, UserName, useToast } from './ui';
 const nav = [
-  { key: 'home', href: 'index.html', label: '首页', icon: 'home' },
-  { key: 'map', href: 'map.html', label: '地图', icon: 'map' },
-  { key: 'recipe', href: 'recipe.html', label: '菜谱', icon: 'utensils' },
-  { key: 'shops', href: 'shops.html', label: '必吃榜', icon: 'store' },
-  { key: 'wiki', href: 'wiki.html', label: 'Wiki', icon: 'clipboard' },
+  { key: 'home', href: '/', label: '首页', icon: 'home' },
+  { key: 'map', href: '/map', label: '地图', icon: 'map' },
+  { key: 'recipe', href: '/recipe', label: '菜谱', icon: 'utensils' },
+  { key: 'shops', href: '/shops', label: '必吃榜', icon: 'store' },
+  { key: 'wiki', href: '/wiki', label: 'Wiki', icon: 'clipboard' },
 ];
 function NetworkStatus() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -49,7 +49,7 @@ function NetworkStatus() {
 }
 function Brand() {
   return (
-    <SiteLink className="brand" href="/index.html" aria-label="拾光酥糕 首页">
+    <SiteLink className="brand" href="/" aria-label="拾光酥糕 首页">
       <img
         className="brand__mark"
         src="/img/brand-lime.svg?v=20261019"
@@ -107,9 +107,9 @@ export function Shell({ children }: { children: ReactNode }) {
           ? 'announce'
           : pathname.includes('map')
             ? 'map'
-            : pathname === '/about.html'
+            : pathname === '/about'
               ? 'about'
-              : pathname === '/download.html'
+              : pathname === '/download'
                 ? 'download'
                 : 'home';
   const banner = useQuery(
@@ -120,16 +120,17 @@ export function Shell({ children }: { children: ReactNode }) {
     enabled: !!token,
     refetchInterval: 60_000,
   });
-  const bannerKey = `bannerDismissed:${user?.username || 'guest'}`;
+  const bannerKey = `bannerDismissed:${user?.id || 'guest'}`;
   const version = String(banner.data?.version ?? '0');
   const [dismissed, setDismissed] = useState('');
   const [, setTheme] = useTheme();
   const dark = document.documentElement.dataset.theme === 'dark';
   const account = [
-    { href: 'profile.html', icon: 'user', label: '个人中心' },
-    { href: 'settings.html', icon: 'settings', label: '设置' },
+    { href: '/profile', icon: 'user', label: '个人中心' },
+    { href: '/profile#submissions', icon: 'clipboard', label: '我的申请' },
+    { href: '/settings', icon: 'settings', label: '设置' },
     ...(atLeast(user?.role, 'admin')
-      ? [{ href: 'admin.html', icon: 'shield', label: '管理后台' }]
+      ? [{ href: '/admin', icon: 'shield', label: '管理后台' }]
       : []),
   ];
   useEffect(() => {
@@ -141,11 +142,13 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.body.dataset.nav = active;
-    document.body.dataset.shell = pathname === '/map.html' ? 'app' : '';
+    document.body.dataset.shell = pathname === '/map' ? 'app' : '';
     document.body.dataset.page =
       pathname === '/' || pathname === '/index.html'
         ? 'home'
-        : pathname.slice(1).replace('.html', '');
+        : pathname.startsWith('/user/')
+          ? 'user'
+          : pathname.slice(1).replace('.html', '');
     const header = document.getElementById('siteHeader')!;
     const bannerEl = document.getElementById('siteBanner')!;
     const observer = new ResizeObserver(() => {
@@ -236,7 +239,7 @@ export function Shell({ children }: { children: ReactNode }) {
     logout();
     setMenu(false);
     setDrawer(false);
-    location.href = '/index.html';
+    location.href = '/';
   }
   const lastTrackedPathRef = useRef('');
   useEffect(() => {
@@ -244,7 +247,7 @@ export function Shell({ children }: { children: ReactNode }) {
     setDrawer(false);
   }, [pathname]);
   useEffect(() => {
-    if (!pathname || pathname.startsWith('/admin') || pathname === '/404.html') return;
+    if (!pathname || pathname.startsWith('/admin') || pathname === '/404') return;
     if (lastTrackedPathRef.current === pathname) return;
     lastTrackedPathRef.current = pathname;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -261,7 +264,9 @@ export function Shell({ children }: { children: ReactNode }) {
         ...(isIpadDesktopMode ? { platform: 'ipad' } : {}),
       }),
       keepalive: true,
-    }).catch(() => undefined);
+    })
+      .then((res) => res.text())
+      .catch(() => undefined);
   }, [pathname, token]);
   return (
     <>
@@ -302,7 +307,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <SiteLink
                   className="site-nav__link"
                   key={n.key}
-                  href={`/${n.href}`}
+                  href={n.href}
                   aria-current={active === n.key ? 'page' : undefined}
                 >
                   {n.label}
@@ -340,7 +345,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <>
                     <SiteLink
                       className="icon-btn"
-                      href="/inbox.html"
+                      href="/inbox"
                       id="inboxBell"
                       aria-label="消息"
                     >
@@ -384,9 +389,11 @@ export function Shell({ children }: { children: ReactNode }) {
                       </button>
                       <div className="menu__panel" role="menu" hidden={!menu}>
                         <div className="menu__head">
-                          <div className="menu__head-name">{user.nickname || user.username}</div>
+                          <div className="menu__head-name">
+                            <UserName user={user} />
+                          </div>
                           <div className="menu__head-sub">
-                            {roleLabels[user.role]} · ID {user.display_id || user.id}
+                            {roleLabels[user.role]} · {userHandleLabel(user)}
                           </div>
                         </div>
                         {account.map((a) => (
@@ -394,7 +401,7 @@ export function Shell({ children }: { children: ReactNode }) {
                             key={a.href}
                             className="menu__item"
                             role="menuitem"
-                            href={`/${a.href}`}
+                            href={a.href}
                             onClick={() => setMenu(false)}
                           >
                             <Icon name={a.icon} />
@@ -416,7 +423,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </div>
                   </>
                 ) : (
-                  <SiteLink className="btn btn--primary btn--sm header-login" href="/login.html">
+                  <SiteLink className="btn btn--primary btn--sm header-login" href="/login">
                     登录
                     <Icon name="arrow-right" />
                   </SiteLink>
@@ -439,7 +446,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={n.key}
                 className="drawer-link mobile-nav__link"
                 style={{ '--nav-order': i } as CSSProperties}
-                href={'/' + n.href}
+                href={n.href}
                 aria-current={active === n.key ? 'page' : undefined}
                 onClick={closeForNavigation}
               >
@@ -453,18 +460,18 @@ export function Shell({ children }: { children: ReactNode }) {
               {(user
                 ? [
                     ...account,
-                    { href: 'inbox.html', icon: 'bell', label: '消息箱' },
-                    { href: 'download.html', icon: 'download', label: '下载 App' },
+                    { href: '/inbox', icon: 'bell', label: '消息箱' },
+                    { href: '/download', icon: 'download', label: '下载 App' },
                   ]
                 : [
-                    { href: 'login.html', icon: 'login', label: '登录' },
-                    { href: 'download.html', icon: 'download', label: '下载 App' },
+                    { href: '/login', icon: 'login', label: '登录' },
+                    { href: '/download', icon: 'download', label: '下载 App' },
                   ]
               ).map((n) => (
                 <SiteLink
                   key={n.href}
                   className="mobile-nav__account-link"
-                  href={'/' + n.href}
+                  href={n.href}
                   onClick={closeForNavigation}
                 >
                   <Icon name={n.icon} />
@@ -482,7 +489,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       {children}
-      <div id="siteFooter" hidden={pathname === '/map.html'}>
+      <div id="siteFooter" hidden={pathname === '/map'}>
         <footer className="site-footer">
           <div className="site-footer__inner">
             <div className="site-footer__top">
@@ -493,7 +500,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <SiteLink href="mailto:baimoqilin@gmail.com">baimoqilin@gmail.com</SiteLink>
                   ，我们将于核实后及时妥善处理。
                 </p>
-                <SiteLink className="footer-project" href="/download.html">
+                <SiteLink className="footer-project" href="/download">
                   <Icon name="download" />
                   下载 App
                 </SiteLink>
@@ -501,24 +508,24 @@ export function Shell({ children }: { children: ReactNode }) {
               <nav className="site-footer__columns" aria-label="页脚">
                 <div>
                   <h2>交流与反馈</h2>
-                  <SiteLink href="/settings.html#tickets">提交工单</SiteLink>
-                  <SiteLink href="/announcements.html">更新公告</SiteLink>
+                  <SiteLink href="/settings#tickets">提交工单</SiteLink>
+                  <SiteLink href="/announcements">更新公告</SiteLink>
                 </div>
                 <div>
                   <h2>校园生活</h2>
-                  <SiteLink href="/map.html">校园地图</SiteLink>
-                  <SiteLink href="/recipe.html">食堂菜谱</SiteLink>
-                  <SiteLink href="/shops.html">三元坊必吃榜</SiteLink>
-                  <SiteLink href="/wiki.html">Wiki</SiteLink>
-                  <SiteLink href="/inbox.html">消息箱</SiteLink>
+                  <SiteLink href="/map">校园地图</SiteLink>
+                  <SiteLink href="/recipe">食堂菜谱</SiteLink>
+                  <SiteLink href="/shops">三元坊必吃榜</SiteLink>
+                  <SiteLink href="/wiki">Wiki</SiteLink>
+                  <SiteLink href="/inbox">消息箱</SiteLink>
                 </div>
                 <div>
                   <h2>关于我们</h2>
-                  <SiteLink href="/about.html">拾光酥糕</SiteLink>
-                  <SiteLink href="/terms.html">用户协议</SiteLink>
-                  <SiteLink href="/privacy.html">隐私政策</SiteLink>
-                  <SiteLink href="/profile.html">个人中心</SiteLink>
-                  <SiteLink href="/settings.html">网站设置</SiteLink>
+                  <SiteLink href="/about">拾光酥糕</SiteLink>
+                  <SiteLink href="/terms">用户协议</SiteLink>
+                  <SiteLink href="/privacy">隐私政策</SiteLink>
+                  <SiteLink href="/profile">个人中心</SiteLink>
+                  <SiteLink href="/settings">网站设置</SiteLink>
                 </div>
               </nav>
             </div>

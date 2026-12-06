@@ -728,7 +728,7 @@
   color: var(--ink);
 }
 
-.review-card a {
+.review-card a:not(.btn) {
   color: var(--primary-ink);
 }
 
@@ -1394,5 +1394,191 @@
   .review-scope-chip,
   .review-sort__btn {
     min-block-size: 40px;
+  }
+}
+
+/* ---------- 用户侧「我的申请」独立容器与扩展样式 ---------- */
+
+.submissions-center {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-inline-size: 0;
+  overflow: hidden;
+  box-shadow: var(--sh-1);
+}
+
+.submissions-center__head {
+  padding: 20px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.submissions-center__head h2 {
+  font-size: var(--fs-lg);
+  margin: 0;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.submissions-center__head p {
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+
+.submissions-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 24px;
+  background: var(--primary-50);
+  color: var(--primary-ink);
+  border-bottom: 1px solid var(--primary-200);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.review-item.is-highlighted {
+  background: var(--primary-50);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.review-item.is-highlighted .review-item__id,
+.review-item.is-highlighted .review-item__handle,
+.review-item.is-highlighted .review-item__time,
+.review-item.is-highlighted .review-item__reviewer {
+  color: var(--ink-2);
+}
+
+.review-item__snippet.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+  white-space: pre-wrap;
+}
+
+.review-item__note > span:nth-child(2) {
+  font-weight: 400;
+  color: inherit;
+}
+
+.review-item__note--rejected {
+  background: var(--red-tint);
+  color: var(--red-ink);
+  border-inline-start: 3px solid var(--red);
+}
+
+.review-item__note--rejected > span:first-child {
+  font-weight: 600;
+  color: var(--red-ink);
+}
+
+.review-item__note--rejected > span:nth-child(2) {
+  font-weight: 400;
+  color: var(--red-ink);
+}
+
+.submissions-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.submissions-pagination > span {
+  margin-inline-end: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.submissions-detail-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--primary-50);
+  border: 1px solid var(--primary-200);
+  color: var(--primary-ink);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.submissions-detail-cta > span {
+  flex: 1 1 220px;
+}
+
+.submissions-outcome-callout--rejected {
+  background: var(--red-tint);
+  color: var(--red-ink);
+  border-color: var(--red-line, var(--red));
+}
+
+/* Self-contained detail grid & image rules when rendered outside AdminPage */
+.review-detail-grid {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.review-detail-grid > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+
+.review-detail-grid > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.review-detail-grid dt {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.review-detail-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.admin-review-image {
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+@container review-center (inline-size < 740px) {
+  .submissions-center__head,
+  .submissions-focus-bar,
+  .submissions-pagination {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .review-detail-grid > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 }

@@ -70,12 +70,8 @@ async function main() {
       const id = Number(
         query(
           db,
-          "INSERT INTO users(username,nickname,password_hash,role,display_id,recipe_default_view) VALUES (?,'运营者',?,'operator',?,'daily')",
-        ).run(
-          username,
-          bcrypt.hashSync(password, 12),
-          'ops_' + crypto.randomBytes(4).toString('hex'),
-        ).lastInsertRowid,
+          "INSERT INTO users(username,real_name,nickname,password_hash,role,default_page,recipe_default_view) VALUES (?,'','运营者',?,'operator','/','daily')",
+        ).run(username, bcrypt.hashSync(password, 12)).lastInsertRowid,
       );
       require('../apps/api/src/domain/accounts/security').audit(
         db,

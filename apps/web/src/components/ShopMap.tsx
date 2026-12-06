@@ -38,25 +38,31 @@ export function ShopMap({
   } | null>(null);
   const initialShops = useRef(shops);
   initialShops.current = shops;
+  const renderedShops = useRef<Shop[] | null>(null);
   const [notice, setNotice] = useState('地图加载中…');
   useEffect(() => {
     if (!meta) return;
     let active = true;
-    const shops = initialShops.current;
-    const config = {
+    const makeConfig = (currentShops: Shop[]) => ({
       center:
-        detail && shops[0] ? { lat: shops[0].lat, lng: shops[0].lng, zoom: 17 } : meta.map.center,
+        detail && currentShops[0]
+          ? { lat: currentShops[0].lat, lng: currentShops[0].lng, zoom: 17 }
+          : meta.map.center,
       area: detail ? null : meta.map.area,
-      shops,
-    };
+      shops: currentShops,
+      detail,
+    });
     async function load() {
       try {
         let result;
-        if (meta!.map.static_map_configured) result = ShopsMap.renderStatic(host.current, config);
-        else if (meta!.map.key_configured) {
+        let currentShops = initialShops.current;
+        if (meta!.map.static_map_configured) {
+          result = ShopsMap.renderStatic(host.current, makeConfig(currentShops));
+        } else if (meta!.map.key_configured) {
           await ShopsMap.load(meta!.map.js_key, meta!.map.security_code);
           if (!active) return;
-          result = ShopsMap.render(host.current, config);
+          currentShops = initialShops.current;
+          result = ShopsMap.render(host.current, makeConfig(currentShops));
         } else {
           setNotice('高德地图暂未配置，可在下方列表浏览店铺。');
           return;
@@ -67,7 +73,16 @@ export function ShopMap({
         }
         if (result.ok) {
           instance.current = result.map;
+          renderedShops.current = currentShops;
           setNotice('');
+          if (initialShops.current !== currentShops && instance.current) {
+            ShopsMap.update(instance.current, initialShops.current, {
+              center: meta!.map.center,
+              area: detail ? null : meta!.map.area,
+              detail,
+            });
+            renderedShops.current = initialShops.current;
+          }
         } else setNotice(result.message || '地图初始化失败，可在下方列表浏览店铺。');
       } catch {
         if (active) setNotice('地图加载失败，可在下方列表浏览店铺。');
@@ -76,15 +91,20 @@ export function ShopMap({
     load();
     return () => {
       active = false;
+      renderedShops.current = null;
       instance.current?.destroy?.();
       instance.current = null;
     };
   }, [meta, detail]);
   useEffect(() => {
-    instance.current?.setShops?.(shops);
-    if (instance.current && meta)
-      ShopsMap.update(instance.current, shops, { center: meta.map.center, area: meta.map.area });
-  }, [shops, meta]);
+    if (!instance.current || !meta || renderedShops.current === shops) return;
+    renderedShops.current = shops;
+    ShopsMap.update(instance.current, shops, {
+      center: meta.map.center,
+      area: detail ? null : meta.map.area,
+      detail,
+    });
+  }, [shops, meta, detail]);
   return (
     <div
       className={`shop-map${detail ? ' shop-map--detail' : ''}`}

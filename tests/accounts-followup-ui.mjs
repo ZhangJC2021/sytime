@@ -14,9 +14,6 @@ try {
   const user = await f.account('follow_user');
   const dish = (await f.site.api('/api/dishes')).data.dishes[0];
   const shop = f.seedShop(student.user);
-  const seed = new database.DatabaseSync(path.join(f.site.directory, 'data.db'));
-  seed.prepare('UPDATE users SET display_id=? WHERE id=?').run('secondary_id', user.user.id);
-  seed.close();
   const submission = await f.site.api('/api/recipes', {
     method: 'POST',
     token: student.token,
@@ -30,7 +27,7 @@ try {
     [390, 'dark'],
   ]) {
     const { ctx, page } = await f.context(operator, { width, theme, cookie: true });
-    await page.goto(f.site.base + `/admin.html?request=${submission.data.id}#reviews`);
+    await page.goto(f.site.base + `/admin?request=${submission.data.id}#reviews`);
     await page.locator('#reviewDetail .admin-detail').waitFor();
     f.check(
       await page.locator('.admin-workspace').evaluate((el) => {
@@ -99,7 +96,7 @@ try {
   assert.ok(photo.length > 2 * 1024 * 1024);
   const image = { name: 'large-photo.png', mimeType: 'image/png', buffer: photo };
   const portrait = await f.context(user, { cookie: true });
-  await portrait.page.goto(f.site.base + '/profile.html');
+  await portrait.page.goto(f.site.base + '/profile');
   await portrait.page.locator('#heroUsername').waitFor();
   f.check(
     (await portrait.page.locator('#heroUsername').textContent()) === user.username,
@@ -110,8 +107,8 @@ try {
     'nickname stays visible',
   );
   f.check(
-    (await portrait.page.locator('.profile-hero__id').textContent()) === 'ID：secondary_id',
-    'ID is secondary',
+    (await portrait.page.locator('.profile-hero__id').textContent()) === `@${user.username}`,
+    'handle is secondary',
   );
   const avatarRequest = portrait.page.waitForRequest(
     (r) => r.url().endsWith('/api/user/avatar') && r.method() === 'POST',
@@ -124,14 +121,14 @@ try {
     'avatar compressed before upload',
   );
   await portrait.page.getByText('已提交审核或保存设置', { exact: true }).waitFor();
-  await portrait.page.goto(f.site.base + `/user.html?id=${student.user.id}`);
+  await portrait.page.goto(f.site.base + `/user/@${student.username}`);
   f.check(
     (await portrait.page.locator('#heroUsername').textContent()) === student.username,
     'public profile uses username',
   );
   await portrait.ctx.close();
   const learner = await f.context(student, { cookie: true, width: 390 });
-  await learner.page.goto(f.site.base + `/dish.html?id=${dish.id}`);
+  await learner.page.goto(f.site.base + `/dish?id=${dish.id}`);
   await learner.page.locator('#writeDishReview').click();
   const dishRequest = learner.page.waitForRequest(
     (r) => r.url().endsWith('/api/recipes') && r.method() === 'POST',
@@ -167,7 +164,7 @@ try {
   // Compression must reach server validation rather than fail the upload-size check.
   await learner.page.getByRole('alert').filter({ hasText: '已有待审核申请' }).waitFor();
   await learner.page.keyboard.press('Escape');
-  await learner.page.goto(f.site.base + '/settings.html');
+  await learner.page.goto(f.site.base + '/settings');
   const smallInputs = await learner.page
     .locator('input:not([type=hidden]),textarea,select')
     .evaluateAll((elements) =>
@@ -178,7 +175,7 @@ try {
     );
   assert.deepEqual(smallInputs, []);
   f.check(true, 'mobile settings inputs are at least 16px');
-  await learner.page.goto(f.site.base + '/map.html');
+  await learner.page.goto(f.site.base + '/map');
   await learner.page.waitForFunction(() => document.body.dataset.guideReady === 'true');
   await learner.page.locator('#placesToggle').click();
   await learner.page.locator('#placesPanel.is-open').waitFor();
@@ -196,7 +193,7 @@ try {
     'directory search stays open',
   );
   await f.audit(learner.page, 'mobile map outside dismissal');
-  await learner.page.goto(f.site.base + `/shop.html?id=${shop.id}`);
+  await learner.page.goto(f.site.base + `/shop?id=${shop.id}`);
   await learner.page.locator('label[for="shopRating5"]').click();
   await learner.page.locator('#reviewContent').fill('店铺照片压缩与精确跳转');
   await learner.page.locator('#reviewHasImage').check();
@@ -231,13 +228,13 @@ try {
     insert.run(dish.id, student.user.id, student.username, dish.name, '更近的评价' + i);
   seedMore.close();
   const owner = await f.context(student, { cookie: true });
-  await owner.page.goto(f.site.base + '/inbox.html');
+  await owner.page.goto(f.site.base + '/inbox');
   await owner.page
     .locator('.msg')
     .filter({ hasText: '店铺评价已通过' })
     .locator('[data-msg-open]')
     .click();
-  await owner.page.waitForURL('**/shop.html?**');
+  await owner.page.waitForURL('**/shop?**');
   await owner.page.locator('.shop-review-item.is-highlighted').waitFor();
   f.check(
     await owner.page
@@ -246,11 +243,11 @@ try {
       .then((text) => text.includes('店铺照片压缩与精确跳转')),
     'shop notification opens exact review',
   );
-  await owner.page.goto(f.site.base + '/inbox.html');
+  await owner.page.goto(f.site.base + '/inbox');
   const notification = owner.page.locator('.msg').filter({ hasText: '菜品评价已通过' });
   await notification.locator('[data-msg-open]').focus();
   await owner.page.keyboard.press('Enter');
-  await owner.page.waitForURL('**/dish.html?**');
+  await owner.page.waitForURL('**/dish?**');
   await owner.page.locator(`#review-${reviewId}`).waitFor();
   f.check(
     await owner.page.locator(`#review-${reviewId}`).evaluate((el) => document.activeElement === el),
@@ -278,13 +275,13 @@ try {
     token: operator.token,
     body: { decision: 'reject', reason: '需要完善内容' },
   });
-  await owner.page.goto(f.site.base + '/inbox.html');
+  await owner.page.goto(f.site.base + '/inbox');
   await owner.page
     .locator('.msg')
     .filter({ hasText: '菜品评价未通过' })
     .locator('[data-msg-open]')
     .click();
-  await owner.page.waitForURL('**/profile.html?submission=**');
+  await owner.page.waitForURL('**/profile?submission=**');
   await owner.page.getByText('被拒评论的完整原文', { exact: true }).waitFor();
   f.check(
     await owner.page.getByText('需要完善内容', { exact: true }).isVisible(),

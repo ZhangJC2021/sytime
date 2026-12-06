@@ -4,7 +4,7 @@ Web 校园地图使用 MapLibre。默认 2.5D 与 2D 共享简化底图。实验
 
 ## 简化底图
 
-`overview.ts` 以经纬方向校正建筑轮廓，保留主要院落和分翼，将同一地点的建筑轮廓合并，再扣除道路和步道的绘制范围。所有建筑统一使用 6 米挤出高度。2D 与 iOS 导出使用相同轮廓及道路范围。春雨池北界按标注图中的粉色地块定位，图书馆与尊经阁的路口共用一个控制点。
+`overview-plan.ts` 以米制坐标定义校园的共同轴线、路口、转弯半径和校门通行口。主路使用直线和相切圆弧；城市道路保留各自的走向。 `overview.ts` 沿同一组轴线对齐相邻楼翼与红楼前沿，合并轮廓并留出道路间距，统一挤出 6 米。春雨池保留北部地块；图书馆与尊经阁之间的路口连通四个方向。2.5D 和 2D 将各门绘为通行口上的地点标签，实验性模式使用原始门楼模型。
 
 配色、32° 俯仰、−22° 方位和选中后 650 ms 的视野适配参考 YourTJ-Hub 的四平路校区。本站按校园尺度和右侧信息面板调整聚焦留白及缩放。 [YourTJ-Hub 校园地图源码](https://github.com/YourTongji/YourTJ-Hub/tree/d05b0fbb1eebebf541893cd04882098adec3f0f9/apps/gooseforum/resource/src/site/campus-map)
 
@@ -37,6 +37,6 @@ Web 校园地图使用 MapLibre。默认 2.5D 与 2D 共享简化底图。实验
 - `architecture.ts`、`detail-north.ts` 与 `detail-science.ts` 记录局部尺寸并生成独立的墙、栏板、瓦面、拱砖、门窗和桌凳。
 - `model.ts` 生成干净的墙面轮廓、坡屋顶与挑檐、分段曲面、薄面窗带、实体水岸和桥面。扫描包及其影像、原始点云和碰撞网格均留在本地测绘阶段，网站只加载手工重建的几何。
 - `survey.ts` 合并建筑、地物、边界和标注坐标。`style.ts` 控制平面图层，`surfaces.ts` 把重建的三角面写入共享深度缓冲。屋面、坡面和桥可直接点选。模式切换保留中心、缩放、方位和选择。
-- iOS 通过 `node --import tsx apps/ios/scripts/sync-resources.mjs --map-only` 从简化底图重新渲染离线校园图与地点位置。原生地图通过双指手势同步变换底图与地点触控范围。
+- 通过 `node --import tsx apps/ios/scripts/sync-resources.mjs --map-only` 生成 iOS 的离线地图和地点位置，再将生成的 `CampusScene.json` 与 `CampusPlaces.json` 同步到 Android 的 `apps/android/app/src/main/assets`。
 
 `npm run test:map` 验证扫描和航拍地物来源、重建屋面和坡面、两种视图、点选、相机、响应式布局、无障碍及 WebGL 重试。

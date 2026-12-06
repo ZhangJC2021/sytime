@@ -41,10 +41,12 @@ export function UserLayout({
             <h1 className="profile-hero__username" id="heroUsername">
               {slots['heroUsername']}
             </h1>
+            {slots['heroNickname'] && (
+              <span className="profile-hero__nickname" id="heroNickname">
+                {slots['heroNickname']}
+              </span>
+            )}
             <span id="heroRole">{slots['heroRole']}</span>
-            <span className="profile-hero__nickname" id="heroNickname">
-              {slots['heroNickname']}
-            </span>
           </div>
           {slots.heroDisplayId && <p className="profile-hero__id">{slots.heroDisplayId}</p>}
           <div className="profile-hero__row">

@@ -291,7 +291,7 @@ test("论坛页面、接口、通知偏好及收藏版块已移除", async () =>
     assert.equal(fs.existsSync(path.join(root, "apps/web/public", file)), false);
   }
   assert.equal((await api("/api/user/settings", { token: user.token, method: "PUT", body: { default_page: "forum.html" } })).status, 200);
-  assert.equal((await api("/api/user/profile", { token: user.token })).data.user.default_page, "index.html");
+  assert.equal((await api("/api/user/profile", { token: user.token })).data.user.default_page, "/");
   assert.equal((await api("/api/messages", { token: user.token })).status, 200);
   assert.equal((await api("/api/collections?section=forum", { token: user.token })).status, 400);
 });

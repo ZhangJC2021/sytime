@@ -20,6 +20,7 @@ struct CampusPlace: Decodable, Identifiable, Hashable {
     summary: String
   let x: Double, y: Double, size: Double
   let height: Double?
+  let groundLabel: Bool?
   let alias: String?
   let sources: [String]?
   var categoryName: String { campusCategories[category] ?? "校园" }

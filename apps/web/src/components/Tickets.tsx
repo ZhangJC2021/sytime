@@ -1,4 +1,4 @@
-import type { Role } from '@sytime/shared';
+import { stripMarkdown, userPrimaryName, type Role } from '@sytime/shared';
 import { formatTime } from '../lib/api';
 import { SiteLink } from './SiteLink';
 import { Icon } from './ui';
@@ -11,9 +11,10 @@ export type TicketVisibility = 'admin' | 'operator';
 
 export interface TicketPerson {
   id: number | null;
-  username: string;
+  auth_source?: 'local' | 'sso';
+  real_name?: string;
+  username?: string | null;
   nickname?: string;
-  display_id?: string;
   avatar_url?: string;
   role: Role;
   show_role?: number;
@@ -132,15 +133,17 @@ export function avatarUser(
 ) {
   return {
     id: person?.id ?? fallback?.id,
-    username: person?.username || fallback?.username || '',
+    auth_source: person?.auth_source,
+    real_name: person?.real_name || '',
+    username: person?.username ?? fallback?.username ?? null,
     nickname: person?.nickname || '',
     avatar_url: person?.avatar_url || '',
   };
 }
 
 export function personLabel(person?: Partial<TicketPerson> | null, fallback = '未知用户') {
-  if (person?.nickname && person.nickname.trim()) return person.nickname.trim();
-  if (person?.username && person.username.trim()) return person.username.trim();
+  const name = userPrimaryName(person);
+  if (name && name !== '?') return name;
   return fallback;
 }
 
@@ -185,19 +188,19 @@ export function TicketCard({ ticket: t }: { ticket: Ticket }) {
         <div className="ticket-card__title-wrap">
           <TicketStatusBadge status={t.status} />
           <h3 className="ticket-card__title">
-            <SiteLink className="ticket-card__link" href={`/ticket.html?id=${t.id}`}>
+            <SiteLink className="ticket-card__link" href={`/ticket?id=${t.id}`}>
               {t.title}
             </SiteLink>
           </h3>
           <span className="ticket-card__num">#{t.id}</span>
         </div>
-        <SiteLink className="btn btn--sm" href={`/ticket.html?id=${t.id}`}>
+        <SiteLink className="btn btn--sm" href={`/ticket?id=${t.id}`}>
           查看详情
           <Icon name="arrow-right" />
         </SiteLink>
       </div>
 
-      <p className="ticket-card__excerpt">{t.content}</p>
+      <p className="ticket-card__excerpt">{stripMarkdown(t.content)}</p>
 
       <div className="ticket-card__meta">
         <TicketCategoryBadge category={t.category} />

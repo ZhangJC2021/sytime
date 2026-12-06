@@ -16,7 +16,7 @@ export function NotFoundPage() {
             <SiteLink className="btn btn--primary" href="/">
               {'返回首页'}
             </SiteLink>
-            <SiteLink className="btn" href="/shops.html">
+            <SiteLink className="btn" href="/shops">
               {'去必吃榜'}
             </SiteLink>
           </div>

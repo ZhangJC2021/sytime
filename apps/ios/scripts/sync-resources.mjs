@@ -7,6 +7,7 @@ import { exportCampusScene } from './sync-campus-scene.mjs';
 import { campusPlaces, campusSources } from '../../web/src/maps/campus/catalog.ts';
 import { campusBounds } from '../../web/src/maps/campus/survey.ts';
 import { overviewBoundary, overviewCenters } from '../../web/src/maps/campus/overview.ts';
+import { overviewGates } from '../../web/src/maps/campus/overview-plan.ts';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const output = path.join(root, 'apps/ios/Sytime/Resources');
 const mapOnly = process.argv.includes('--map-only');
@@ -30,7 +31,15 @@ const nativePlaces = campusPlaces.map((p) => {
   const [x, y] = xs.length
     ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
     : project(overviewCenters.get(p.id));
-  return { ...p, icon: p.category, x, y, size: Math.max(size, 24), height: Math.max(height, 20) };
+  return {
+    ...p,
+    icon: p.category,
+    x,
+    y,
+    size: Math.max(size, 24),
+    height: Math.max(height, 20),
+    ...(overviewGates.has(p.id) ? { groundLabel: true } : {}),
+  };
 });
 await fs.writeFile(
   path.join(output, 'CampusPlaces.json'),

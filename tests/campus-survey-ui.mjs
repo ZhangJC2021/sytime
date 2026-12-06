@@ -9,8 +9,10 @@ import clipping from 'polygon-clipping';
 import {
   overviewData,
   overviewHeight,
+  overviewLabels,
   overviewRoadSurface,
 } from '../apps/web/src/maps/campus/overview.ts';
+import { fromOverviewPlan, toOverviewPlan } from '../apps/web/src/maps/campus/overview-plan.ts';
 import { makeStyle } from '../apps/web/src/maps/campus/style.ts';
 import { campusPlaces } from '../apps/web/src/maps/campus/catalog.ts';
 import { zhideProfile, ziyangFacades } from '../apps/web/src/maps/campus/detail-north.ts';
@@ -87,19 +89,60 @@ try {
   );
   const blocks = overviewData.features.filter((f) => f.properties.kind === 'building');
   const roads = overviewRoadSurface.features.map((f) => f.geometry.coordinates);
+  const gateIds = new Set([
+    ...campusPlaces.filter((p) => p.category === 'gate').map((p) => p.id),
+    'zhide',
+  ]);
+  const paths = overviewRoadSurface.features
+    .filter((f) => f.properties.kind === 'path')
+    .map((f) => f.geometry.coordinates);
+  const onPath = (point) =>
+    paths.some(([outer, ...holes]) =>
+      containsPoint(outer, point) && holes.every((hole) => !containsPoint(hole, point)),
+    );
   check(
-    'overview includes every surveyed building group',
+    'all five gates are named points on walkable routes and their survey models are retained',
+    gateIds.size === 5 &&
+      [...gateIds].every((id) => {
+        const label = overviewLabels.features.find((f) => f.properties.place === id);
+        return (
+          label?.geometry.type === 'Point' &&
+          label.properties.barrier === 'gate' &&
+          onPath(label.geometry.coordinates) &&
+          !blocks.some((f) => f.properties.place === id) &&
+          campusData.features.some(
+            (f) => f.properties.place === id && f.properties.kind === 'building',
+          )
+        );
+      }),
+  );
+  check(
+    'overview includes every surveyed non-gate building group',
     campusData.features
-      .filter((f) => f.properties.kind === 'building')
+      .filter((f) => f.properties.kind === 'building' && !gateIds.has(f.properties.place))
       .every((f) => blocks.some((block) => block.properties.place === f.properties.place)),
   );
   check(
-    'overview building edges are true east-west or north-south',
+    'overview building edges use the same axes as the campus plan',
     blocks.every(({ geometry }) =>
-      geometry.coordinates.every((r) =>
-        r.slice(1).every(([x, y], i) => x === r[i][0] || y === r[i][1]),
-      ),
+      geometry.coordinates.every((ring) => {
+        const r = ring.map(toOverviewPlan);
+        return r.slice(1).every(([x, y], i) =>
+          Math.abs(x - r[i][0]) < 1e-6 || Math.abs(y - r[i][1]) < 1e-6,
+        );
+      }),
     ),
+  );
+  check(
+    'the main crossing is connected on all four arms in the overview',
+    [[-82.25, -104.5], [-92, -104.5], [-72, -104.5], [-82.25, -115], [-82.25, -94]]
+      .every((point) => onPath(fromOverviewPlan(point))),
+  );
+  check(
+    'streets and walkways leave water and sport surfaces clear',
+    overviewData.features
+      .filter((f) => ['water', 'court', 'track'].includes(f.properties.kind))
+      .every((f) => !clipping.intersection(f.geometry.coordinates, roads).length),
   );
   check(
     'overview building footprints stay off paved streets and paths',
@@ -576,13 +619,7 @@ try {
       await page.locator('canvas.maplibregl-canvas').isVisible(),
     );
     await page.evaluate(axe);
-    const violations = await page.evaluate(async () =>
-      (
-        await axe.run(document, {
-          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-        })
-      ).violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })),
-    );
+    const violations = await axeViolations(page);
     check(
       'accessible interface ' + width,
       violations.length === 0 || (errors.push({ width, violations }), false),

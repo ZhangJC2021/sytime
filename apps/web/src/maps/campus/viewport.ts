@@ -16,6 +16,7 @@ import {
   experimentalLayers,
   indoor2dLayerIds,
   makeStyle,
+  placeLabelOrder,
   overviewLayerIds,
   selectableLayers,
   type CampusTheme,
@@ -277,12 +278,7 @@ export async function mountCampus(
   resize.observe(host);
   const updateSelection = () => {
     const dark = currentTheme === 'dark';
-    map.setLayoutProperty('place-labels', 'symbol-sort-key', [
-      'case',
-      ['==', ['get', 'place'], active ?? ''],
-      -1,
-      0,
-    ]);
+    map.setLayoutProperty('place-labels', 'symbol-sort-key', placeLabelOrder(active));
     const features = active
       ? currentMode === 'experimental'
         ? boundaryFor(active)

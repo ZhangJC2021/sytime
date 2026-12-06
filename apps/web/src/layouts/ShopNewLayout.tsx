@@ -46,7 +46,7 @@ export function ShopNewLayout({
 }) {
   return (
     <main id="main" className="main container container--form">
-      <SiteLink className="back-link" href="shops.html">
+      <SiteLink className="back-link" href="/shops">
         <svg className="icon icon--sm" aria-hidden="true">
           <use href={iconHref('arrow-left')}></use>
         </svg>

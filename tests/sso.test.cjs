@@ -115,18 +115,20 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
   await t.test(
     'first login gets student role and real name; session cookie is HttpOnly; stable sub survives renaming',
     async () => {
-      const flow = await start('?next=' + encodeURIComponent('/wiki.html?id=4'));
+      const flow = await start('?next=' + encodeURIComponent('/wiki?id=4'));
       const response = await callback(flow);
       assert.equal(response.status, 302);
       assert.equal(
         new URL(response.headers.get('location'), 'https://time.example').searchParams.get('next'),
-        '/wiki.html?id=4',
+        '/wiki?id=4',
       );
       const profile = await authenticated(response);
       assert.equal(profile.status, 200);
       const user = (await profile.json()).user;
       assert.equal(user.role, 'student');
-      assert.equal(user.nickname, '张三');
+      assert.equal(user.real_name, '张三');
+      assert.equal(user.nickname, '');
+      assert.equal(user.username, null);
       assert.equal(user.auth_source, 'sso');
       assert.match(response.headers.get('set-cookie'), /HttpOnly/);
       const account = query(f.db, 'SELECT * FROM users WHERE id=?').get(user.id);
@@ -136,22 +138,45 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
       const next = await callback(await start());
       const renamed = (await (await authenticated(next)).json()).user;
       assert.equal(renamed.id, user.id);
-      assert.equal(renamed.nickname, '李四');
+      assert.equal(renamed.real_name, '李四');
+      // 社盟学生可以申请设置昵称（先审后发）和自定义拾光号（禁止纯数字）
+      const nickReq = await f.api('/api/user/nickname', {
+        method: 'PUT',
+        headers: { Cookie: cookie(next, 'sytime_session') },
+        body: { nickname: '酥糕小李' },
+      });
+      assert.equal(nickReq.status, 202);
+      assert.equal((await f.decide(operator, nickReq.data.id)).status, 200);
+      assert.equal((await (await authenticated(next)).json()).user.nickname, '酥糕小李');
+      // 再次社盟登录同步真实姓名时保留已通过的昵称
+      const resynced = await callback(await start());
+      assert.equal((await (await authenticated(resynced)).json()).user.nickname, '酥糕小李');
       assert.equal(
         (
-          await f.api('/api/user/nickname', {
+          await f.api('/api/user/username', {
             method: 'PUT',
-            headers: { Cookie: cookie(next, 'sytime_session') },
-            body: { nickname: '假名' },
+            headers: { Cookie: cookie(resynced, 'sytime_session') },
+            body: { username: '123456' },
           })
         ).status,
-        403,
+        422,
       );
+      const handleReq = await f.api('/api/user/username', {
+        method: 'PUT',
+        headers: { Cookie: cookie(resynced, 'sytime_session') },
+        body: { username: 'student_lisi' },
+      });
+      assert.equal(handleReq.status, 202);
+      assert.equal((await f.decide(operator, handleReq.data.id)).status, 200);
+      const byHandle = await f.api('/api/users/@STUDENT_LISI/profile');
+      assert.equal(byHandle.status, 200);
+      assert.equal(byHandle.data.user.id, user.id);
+      assert.equal(byHandle.data.user.username, 'student_lisi');
       assert.equal(
         (
           await f.api('/api/user/password', {
             method: 'PUT',
-            headers: { Cookie: cookie(next, 'sytime_session') },
+            headers: { Cookie: cookie(resynced, 'sytime_session') },
             body: { oldPassword: PASSWORD, newPassword: 'ValidPassword123' },
           })
         ).status,
@@ -161,7 +186,7 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
         (
           await f.api('/api/user/sessions/revoke', {
             method: 'POST',
-            headers: { Cookie: cookie(next, 'sytime_session') },
+            headers: { Cookie: cookie(resynced, 'sytime_session') },
             body: { password: PASSWORD },
           })
         ).status,
@@ -169,10 +194,10 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
       );
       const logout = await f.api('/api/logout', {
         method: 'POST',
-        headers: { Cookie: cookie(next, 'sytime_session') },
+        headers: { Cookie: cookie(resynced, 'sytime_session') },
       });
       assert.equal(new URL(logout.data.logout_url).origin, 'https://identity.example');
-      assert.equal((await authenticated(next)).status, 401);
+      assert.equal((await authenticated(resynced)).status, 401);
     },
   );
   await t.test('student details sync for existing sessions, remain private, and clear an absent class', async () => {
@@ -306,7 +331,7 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
     tokenClaims = { name: undefined };
     userInfoName = '真实姓名';
     const response = await callback(await start());
-    assert.equal((await (await authenticated(response)).json()).user.nickname, '真实姓名');
+    assert.equal((await (await authenticated(response)).json()).user.real_name, '真实姓名');
     tokenClaims = {};
     userInfoName = null,
     userInfoClaims = {};
@@ -328,7 +353,7 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
       );
       assert.equal((await authenticated(response)).status, 401);
       const banned = await callback(await start());
-      assert.equal(banned.headers.get('location'), '/login.html?sso=banned');
+      assert.equal(banned.headers.get('location'), '/login?sso=banned');
       const proof = cookie(banned, 'sytime_appeal');
       const info = await f.api('/api/sso/ban', { headers: { Cookie: proof } });
       assert.equal(info.data.ban_reason, '本站限制');
@@ -436,10 +461,10 @@ test('OIDC server flow, identity mapping, bans, appeals and native ticket protec
         response.headers.get('location'),
         'https://time.example',
       ).searchParams.get('next');
-      assert.equal(next, '/index.html');
+      assert.equal(next, '/');
       const flow = await start('?purpose=revoke', { Cookie: cookie(response, 'sytime_session') });
       const result = await callback(flow);
-      assert.equal(result.headers.get('location'), '/login.html?sso=revoked');
+      assert.equal(result.headers.get('location'), '/login?sso=revoked');
       assert.equal((await authenticated(response)).status, 401);
     },
   );
@@ -505,7 +530,7 @@ test('account migration deletes old identity data and preserves accounts and oth
   f.db.$client.exec(
     schema
       .replace('moderation_requests', 'moderation_legacy')
-      .replace("'display_id'", "'student','display_id'"),
+      .replace("'username'", "'student','display_id'"),
   );
   f.db.$client.exec(
     'INSERT INTO moderation_legacy SELECT * FROM moderation_requests; DROP TABLE moderation_requests; ALTER TABLE moderation_legacy RENAME TO moderation_requests;',

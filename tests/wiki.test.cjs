@@ -581,3 +581,109 @@ test('Wiki directory resolves home_entry_id preferring 欢迎来到苏州中学 
   });
   assert.equal((await f.api('/api/wiki')).data.home_entry_id, welcome.data.entry_id);
 });
+
+test('Wiki rejected and withdrawn submissions can be recovered and resubmitted with images', async (t) => {
+  const f = await setup(t);
+  const entryId = await f.published();
+  const imgBuf = await sharp({
+    create: { width: 4, height: 4, channels: 3, background: '#3366aa' },
+  })
+    .webp()
+    .toBuffer();
+  const form = new FormData();
+  form.set('image', new Blob([imgBuf], { type: 'image/webp' }), 'draft.webp');
+  const uploaded = await f.call('/api/wiki/images', f.author.token, form);
+  assert.equal(uploaded.status, 201);
+
+  // 1. Rejected wiki_create with uploaded image
+  const createReq = await f.submit({
+    title: '草稿词条旧名',
+    aliases: ['旧别名'],
+    markdown: `## 正文\n待修改内容。\n![配图](${uploaded.data.url})`,
+    folder_id: f.sub,
+    images: [uploaded.data.id],
+    summary: '初版提交',
+  });
+  assert.equal(createReq.status, 202);
+  assert.equal((await f.decide(f.admin, createReq.data.id, 'reject', '请修改标题并补充细节')).status, 200);
+
+  // Other users cannot inspect or list author's rejected submissions
+  assert.equal(
+    (await f.api(`/api/wiki/submissions/${createReq.data.id}`, { token: f.other.token })).status,
+    404,
+  );
+  assert.equal((await f.api('/api/wiki/submissions', { token: f.other.token })).data.submissions.length, 0);
+
+  // Author can inspect and recover full payload including images
+  const detail = await f.api(`/api/wiki/submissions/${createReq.data.id}`, { token: f.author.token });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.submission.recoverable, true);
+  assert.equal(detail.data.submission.resubmitted, false);
+  assert.equal(detail.data.submission.reason, '请修改标题并补充细节');
+  assert.equal(detail.data.submission.folder_exists, true);
+  assert.deepEqual(detail.data.submission.payload.images, [uploaded.data.id]);
+  assert.deepEqual(detail.data.submission.owned_images, [uploaded.data.id]);
+
+  // Resubmitting under a brand-new title with source_submission_id reuses image and marks old one resubmitted
+  const resubmitted = await f.call('/api/wiki/submissions/batch', f.author.token, {
+    summary: '已修改标题并补充细节',
+    changes: [
+      {
+        kind: 'wiki_create',
+        source_submission_id: createReq.data.id,
+        title: '草稿词条新名',
+        aliases: ['新别名'],
+        markdown: `## 正文\n已补充细节。\n![配图](${uploaded.data.url})`,
+        folder_id: f.sub,
+        sources: [],
+        images: [uploaded.data.id],
+      },
+    ],
+  });
+  assert.equal(resubmitted.status, 202, JSON.stringify(resubmitted.data));
+  const afterResubmit = await f.api(`/api/wiki/submissions/${createReq.data.id}`, {
+    token: f.author.token,
+  });
+  assert.equal(afterResubmit.data.submission.resubmitted, true);
+  assert.equal(afterResubmit.data.submission.resubmitted_id, resubmitted.data.id);
+
+  // Approving resubmission publishes the entry and makes the reused image public
+  assert.equal((await f.decide(f.admin, resubmitted.data.id)).status, 200);
+  assert.equal((await f.app.request('http://localhost' + uploaded.data.url)).status, 200);
+
+  // 2. Withdrawn wiki_edit is also recoverable, and entry deletion marks entry_exists=false
+  const editReq = await f.call(`/api/wiki/entries/${entryId}/submissions`, f.author.token, {
+    ...f.payload,
+    markdown: '## 借书\n撤回前的修改草稿。',
+    summary: '准备补充更多内容',
+  });
+  assert.equal(editReq.status, 202);
+  assert.equal(
+    (await f.call(`/api/user/submissions/${editReq.data.id}/withdraw`, f.author.token, {})).status,
+    200,
+  );
+  const mySubs = await f.api(`/api/user/submissions?id=${editReq.data.id}`, {
+    token: f.author.token,
+  });
+  assert.equal(mySubs.data.requests[0].entry_exists, true);
+  const editDetail = await f.api(`/api/wiki/submissions/${editReq.data.id}`, {
+    token: f.author.token,
+  });
+  assert.equal(editDetail.data.submission.status, 'withdrawn');
+  assert.equal(editDetail.data.submission.recoverable, true);
+  assert.equal(editDetail.data.submission.entry_exists, true);
+
+  // Delete target entry and verify entry_exists turns false
+  assert.equal(
+    (await f.call(`/api/admin/wiki/entries/${entryId}`, f.admin.token, undefined, 'DELETE')).status,
+    200,
+  );
+  const afterDelete = await f.api(`/api/wiki/submissions/${editReq.data.id}`, {
+    token: f.author.token,
+  });
+  assert.equal(afterDelete.data.submission.entry_exists, false);
+  const mySubsAfterDelete = await f.api(`/api/user/submissions?id=${editReq.data.id}`, {
+    token: f.author.token,
+  });
+  assert.equal(mySubsAfterDelete.data.requests[0].entry_exists, false);
+});

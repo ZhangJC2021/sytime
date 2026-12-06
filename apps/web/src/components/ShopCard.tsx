@@ -9,7 +9,7 @@ export function ShopCard({ shop, collect = true }: { shop: Shop; collect?: boole
     <article className="card card--interactive shop">
       <div className="shop__top">
         <h2 className="card__title">
-          <SiteLink className="card__link" href={`shop.html?id=${shop.id}`}>
+          <SiteLink className="card__link" href={`/shop?id=${shop.id}`}>
             {shop.name}
           </SiteLink>
         </h2>

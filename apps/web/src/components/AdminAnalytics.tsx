@@ -885,7 +885,7 @@ export function AdminAnalytics() {
                     <tr key={p.page}>
                       <td>
                         <strong>{p.label}</strong>
-                        <small>/{p.page}.html</small>
+                        <small>{p.page === 'index' ? '/' : `/${p.page}`}</small>
                       </td>
                       <td>{p.visits}</td>
                       <td>{p.visitors}</td>

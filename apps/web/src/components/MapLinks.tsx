@@ -18,13 +18,18 @@ export function useMapLinks(host: RefObject<HTMLDivElement | null>) {
     const element = host.current;
     if (!element) return;
     let current: Slot[] = [];
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (!records.some((record) => record.addedNodes.length || record.removedNodes.length)) return;
       const next = current.filter((slot) => element.contains(slot.host));
       element
         .querySelectorAll<HTMLAnchorElement>('a[href]:not([data-router-link])')
         .forEach((anchor) => {
           const url = new URL(anchor.href);
-          if (url.origin !== location.origin || url.pathname !== '/shop.html') return;
+          if (
+            url.origin !== location.origin ||
+            (url.pathname !== '/shop' && url.pathname !== '/shop.html')
+          )
+            return;
           const placeholder = document.createElement('span');
           placeholder.style.display = 'contents';
           const style = Object.fromEntries(

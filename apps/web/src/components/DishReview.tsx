@@ -64,11 +64,11 @@ export function DishReview({
       body.set('rating', String(rating));
       body.set('comment', comment);
       if (file) body.set('image', file);
-      return api<{ status: string }>('/api/recipes', { method: 'POST', body });
+      return api<{ status: string; published?: boolean }>('/api/recipes', { method: 'POST', body });
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       draft.clean();
-      toast('评价已提交审核，通过后公开');
+      toast(data?.published ? '评价已直接发布' : '评价已提交审核，通过后公开');
       queryClient.invalidateQueries({
         predicate: (q) =>
           String(q.queryKey[0]).startsWith('/api/dishes') ||

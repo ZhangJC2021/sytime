@@ -210,7 +210,7 @@ export const ShopInteractiveMap = (() => {
         }
         var shop = group.items[0].shop;
         var title = String(shop.name || '店铺');
-        var href = shop.id != null ? 'shop.html?id=' + encodeURIComponent(shop.id) : '#';
+        var href = shop.id != null ? '/shop?id=' + encodeURIComponent(shop.id) : '#';
         return (
           '<a class="shop-map__pin" style="left:' +
           left +

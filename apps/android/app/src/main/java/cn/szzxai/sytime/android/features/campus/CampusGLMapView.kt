@@ -914,9 +914,16 @@ class CampusGLMapView(context: Context) : GLSurfaceView(context) {
         val shown = mutableListOf<ProjectedPlaceLabel>()
         val hitBoxes = mutableListOf<Pair<CampusPlace, RectF>>()
 
-        val sorted = places.sortedBy { if (it.id == selectedId) 0 else 1 }
-        val yElev = if (mode == CampusMapMode.FLAT) 2.0 else 32.0
+        val sorted = places.sortedBy {
+            when {
+                it.id == selectedId -> 0
+                mode != CampusMapMode.EXPERIMENTAL && it.groundLabel -> 1
+                else -> 2
+            }
+        }
         for (place in sorted) {
+            val atGround = mode == CampusMapMode.FLAT || (mode == CampusMapMode.OVERVIEW && place.groundLabel)
+            val yElev = if (atGround) 2.0 else 32.0
             val (px, py) = projectWorld(place.x - 500.0, yElev, place.y - 770.0)
             val estW = (place.name.length * 11.5f + 22f) * density
             val rect = RectF(px - estW / 2f, py - labelH / 2f, px + estW / 2f, py + labelH / 2f)

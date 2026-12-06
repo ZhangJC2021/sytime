@@ -384,12 +384,14 @@ function Audit() {
       events: {
         id: number;
         actor_name: string;
+        actor_username?: string | null;
         actor_id: number | null;
         target_id: number | null;
         action_label: string;
         object_label: string;
         result: string;
         target_name: string;
+        target_username?: string | null;
         action: string;
         created_at: number;
         detail: string;
@@ -459,7 +461,9 @@ function Audit() {
                 <tr key={e.id}>
                   <td data-label="时间">{formatTime(e.created_at)}</td>
                   <td data-label="操作者">
-                    <PersonLink id={e.actor_id}>{e.actor_name}</PersonLink>
+                    <PersonLink id={e.actor_id} username={e.actor_username}>
+                      {e.actor_name}
+                    </PersonLink>
                     {e.actor_id ? ` #${e.actor_id}` : ''}
                   </td>
                   <td data-label="动作">{e.action_label}</td>
@@ -468,8 +472,10 @@ function Audit() {
                     {e.target_id && (
                       <div className="muted">
                         关联账号：
-                        <PersonLink id={e.target_id}>{e.target_name || '已删除账号'}</PersonLink> #
-                        {e.target_id}
+                        <PersonLink id={e.target_id} username={e.target_username}>
+                          {e.target_name || '已删除账号'}
+                        </PersonLink>{' '}
+                        #{e.target_id}
                       </div>
                     )}
                   </td>

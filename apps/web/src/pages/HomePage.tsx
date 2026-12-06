@@ -1,3 +1,4 @@
+import { normalizeDefaultPage } from '@sytime/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { endpoint } from '../lib/api';
@@ -12,9 +13,9 @@ export function HomePage() {
   });
   useEffect(() => {
     if (location.pathname !== '/' || location.hash || (token && !profile.isFetched)) return;
-    const page = profile.data?.user.default_page || localStorage.getItem('defaultPage');
-    if (['map.html', 'recipe.html', 'announcements.html'].includes(page || ''))
-      location.replace(`/${page}`);
+    const raw = profile.data?.user.default_page || localStorage.getItem('defaultPage');
+    const page = normalizeDefaultPage(raw);
+    if (page === '/map' || page === '/recipe') location.replace(page);
   }, [token, profile.isFetched, profile.data]);
   const root = useRef<HTMLDivElement>(null);
   useAccordion(root);

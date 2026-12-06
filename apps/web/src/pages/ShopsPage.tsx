@@ -141,7 +141,7 @@ export function ShopsPage() {
         >
           <span id="createAction">
             {meta.data?.can_create && (
-              <SiteLink className="btn btn--primary" href="/shop-new.html">
+              <SiteLink className="btn btn--primary" href="/shop-new">
                 <Icon name="plus" className="icon--sm" />
                 添加店铺
               </SiteLink>

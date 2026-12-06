@@ -758,6 +758,14 @@
   color: var(--amber-ink);
 }
 
+.ticket-post--staff .user-name__nick {
+  color: var(--ink-2);
+}
+
+.ticket-post--note .user-name__nick {
+  color: var(--amber-ink);
+}
+
 .ticket-post__badges {
   display: inline-flex;
   align-items: center;
@@ -800,8 +808,547 @@
   font-size: var(--fs-md);
   line-height: 1.7;
   color: var(--ink);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.ticket-post__head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ticket-post__quote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 26px;
+  padding: 0 8px;
+  border-radius: var(--r-2);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ticket-post__quote-btn:hover {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.ticket-post--note .ticket-post__quote-btn {
+  color: var(--amber-ink);
+}
+
+.ticket-post--note .ticket-post__quote-btn:hover {
+  border-color: var(--amber-line);
+}
+
+.ticket-post__quote-btn .icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* ---------- GitHub 风格工单 Markdown 渲染（.ticket-md） ---------- */
+
+.ticket-md {
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
+.ticket-md > :first-child {
+  margin-block-start: 0;
+}
+
+.ticket-md > :last-child {
+  margin-block-end: 0;
+}
+
+.ticket-md p {
+  margin-block: 0 12px;
+}
+
+.ticket-md__h1,
+.ticket-md__h2,
+.ticket-md__h3,
+.ticket-md__h4,
+.ticket-md__h5,
+.ticket-md__h6 {
+  margin-block: 18px 10px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.ticket-md__h1 {
+  font-size: 1.28em;
+  padding-block-end: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ticket-md__h2 {
+  font-size: 1.15em;
+  padding-block-end: 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ticket-md__h3 {
+  font-size: 1.04em;
+}
+
+.ticket-md__h4 {
+  font-size: 0.96em;
+}
+
+.ticket-md__h5,
+.ticket-md__h6 {
+  font-size: 0.88em;
+  color: var(--ink-2);
+}
+
+.ticket-md a {
+  color: var(--primary-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ticket-md a:hover {
+  color: var(--primary-hover);
+}
+
+.ticket-md strong {
+  font-weight: 650;
+}
+
+.ticket-md del {
+  color: var(--ink-3);
+}
+
+.ticket-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin-block: 16px;
+}
+
+.ticket-md blockquote {
+  margin: 0 0 12px;
+  padding: 2px 14px;
+  border-inline-start: 3px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+.ticket-post--note .ticket-md blockquote {
+  border-inline-start-color: var(--amber-line);
+}
+
+.ticket-md blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.ticket-md ul,
+.ticket-md ol {
+  margin: 0 0 12px;
+  padding-inline-start: 1.6em;
+}
+
+.ticket-md ul {
+  list-style: disc;
+}
+
+.ticket-md ul ul {
+  list-style: circle;
+}
+
+.ticket-md ol {
+  list-style: decimal;
+}
+
+.ticket-md li {
+  margin-block: 4px;
+}
+
+.ticket-md li > p {
+  margin-block: 0 6px;
+}
+
+.ticket-md li > p:last-child {
+  margin-block-end: 0;
+}
+
+.ticket-md ul.contains-task-list {
+  list-style: none;
+  padding-inline-start: 0.25em;
+}
+
+.ticket-md li.task-list-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ticket-md__checkbox {
+  margin: 0;
+  inline-size: 14px;
+  block-size: 14px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  transform: translateY(2px);
+}
+
+.ticket-md code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 0.14em 0.42em;
+  border-radius: var(--r-1);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.ticket-md__codeblock {
+  margin-block: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.ticket-md__codehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.ticket-md__codelang {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  text-transform: lowercase;
+}
+
+.ticket-md__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-2);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.ticket-md__copy:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.ticket-md__copy .icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ticket-md__codeblock pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.ticket-md__codeblock pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.ticket-md__table-wrap {
+  margin-block: 0 12px;
+  overflow-x: auto;
+  max-inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+}
+
+.ticket-md__table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.ticket-md__table-wrap th,
+.ticket-md__table-wrap td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
+  text-align: left;
+}
+
+.ticket-md__table-wrap th:last-child,
+.ticket-md__table-wrap td:last-child {
+  border-inline-end: 0;
+}
+
+.ticket-md__table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ticket-md__table-wrap thead th {
+  background: var(--surface-2);
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.ticket-md__table-wrap tbody tr:nth-child(even) td {
+  background: var(--surface-2);
+}
+
+.ticket-md__img {
+  display: block;
+  max-inline-size: 100%;
+  height: auto;
+  border-radius: var(--r-3);
+  border: 1px solid var(--line);
+  margin-block: 8px;
+}
+
+.ticket-md__img-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-2);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  text-decoration: none;
+}
+
+.ticket-md__img-link:hover {
+  border-color: var(--primary-200);
+  background: var(--primary-50);
+}
+
+.ticket-md__img-link .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* ---------- GitHub 风格工单 Markdown 编辑器（编写 / 预览 + 工具栏） ---------- */
+
+.tmd-editor {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-3);
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    border-color var(--t-fast) ease,
+    box-shadow var(--t-fast) ease;
+}
+
+.tmd-editor:focus-within {
+  border-color: var(--primary);
+  box-shadow: var(--ring);
+}
+
+.tmd-editor--note {
+  border-color: var(--amber-line);
+}
+
+.tmd-editor__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.tmd-editor--note .tmd-editor__bar {
+  background: color-mix(in srgb, var(--amber-tint) 58%, var(--surface-2));
+  border-bottom-color: var(--amber-line);
+}
+
+.tmd-editor__tabs {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.tmd-editor__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 32px;
+  padding: 0 13px;
+  margin-block-end: -1px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--r-3) var(--r-3) 0 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.tmd-editor__tab:hover {
+  color: var(--ink);
+}
+
+.tmd-editor__tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  font-weight: 600;
+}
+
+.tmd-editor--note .tmd-editor__tab[aria-selected='true'] {
+  border-color: var(--amber-line);
+}
+
+.tmd-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  padding-block-end: 6px;
+}
+
+.tmd-toolbar__slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tmd-toolbar__sep {
+  display: inline-block;
+  inline-size: 1px;
+  block-size: 16px;
+  margin-inline: 4px;
+  background: var(--line);
+}
+
+.tmd-toolbar__btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.tmd-toolbar__btn:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.tmd-toolbar__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tmd-toolbar__icon {
+  display: block;
+}
+
+/* No padding/borders on [role="tabpanel"] itself; styles live on inner wrappers */
+.tmd-editor__write-wrap {
+  padding: 0;
+}
+
+.textarea.tmd-editor__textarea {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 12px 14px;
+  field-sizing: content;
+  min-block-size: 6lh;
+  max-block-size: 18lh;
+  resize: vertical;
+  font-size: var(--fs-md);
+  line-height: 1.65;
+}
+
+.textarea.tmd-editor__textarea:hover,
+.textarea.tmd-editor__textarea:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.tmd-editor__preview-wrap {
+  padding: 14px 16px;
+  min-block-size: 9.5rem;
+  max-block-size: 28rem;
+  overflow-y: auto;
+}
+
+.tmd-editor__empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-style: italic;
+}
+
+.tmd-editor__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.tmd-editor--note .tmd-editor__foot {
+  background: color-mix(in srgb, var(--amber-tint) 42%, var(--surface-2));
+  border-top-color: var(--amber-line);
+  color: var(--amber-ink);
+}
+
+.tmd-editor__md-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tmd-editor__md-icon {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.tmd-editor__counter {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
 
 /* 时间线连接线与事件节点 */

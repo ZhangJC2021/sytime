@@ -41,6 +41,57 @@ type DraftRecord = {
   images: string[];
   base_revision_id?: number;
   original?: DraftOriginal;
+  source_submission_id?: number;
+  source_submission_status?: 'rejected' | 'withdrawn';
+  source_submission_reason?: string;
+  source_submission_reviewed_at?: number | null;
+  source_folder_missing?: boolean;
+  source_converted_from_deleted?: boolean;
+  source_foreign_images_dropped?: boolean;
+  source_banner_dismissed?: boolean;
+};
+
+type RecoverableSubmissionPayload = {
+  title: string;
+  aliases: string[];
+  markdown: string;
+  sources: string[];
+  images: string[];
+  summary: string;
+  folder_id: number | null;
+  folder_path: string;
+  entry_id: number | null;
+  base_revision_id: number | null;
+};
+
+type RecoverableSubmission = {
+  id: number;
+  kind: 'wiki_create' | 'wiki_edit';
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+  recoverable: boolean;
+  reason: string;
+  created_at: number;
+  reviewed_at: number | null;
+  published_id: number | null;
+  entry_id: number | null;
+  entry_exists: boolean;
+  entry_title: string | null;
+  entry_revision_id: number | null;
+  entry_auto_locked: boolean;
+  entry_manual_locked: boolean;
+  entry_lock_reason: string;
+  folder_exists: boolean;
+  resubmitted: boolean;
+  resubmitted_id: number | null;
+  owned_images: string[];
+  payload: RecoverableSubmissionPayload;
+};
+
+type SubmissionNotice = {
+  tone: 'info' | 'error';
+  text: string;
+  linkHref?: string;
+  linkLabel?: string;
 };
 
 type StoredWorkspace = {
@@ -119,6 +170,91 @@ function createNewDraft(folderId = ''): DraftRecord {
     markdown: NEW_ENTRY_TEMPLATE,
     images: [],
   };
+}
+
+function extractMarkdownImages(markdown: string): string[] {
+  const ids: string[] = [];
+  for (const match of markdown.matchAll(/!\[[^\]]*\]\(\/api\/wiki\/images\/([a-f0-9-]+)(?:\s+[^)]*)?\)/g)) {
+    ids.push(match[1]);
+  }
+  return ids;
+}
+
+function submissionToDraft(sub: RecoverableSubmission, liveEntry?: WikiEntry): DraftRecord {
+  const asCreate = sub.kind === 'wiki_create' || !sub.entry_exists || !sub.entry_id;
+  const markdownWithSources = includeSources(sub.payload.markdown, sub.payload.sources || []);
+  const referencedImages = [
+    ...new Set([...(sub.payload.images || []), ...extractMarkdownImages(markdownWithSources)]),
+  ];
+  const ownedSet = new Set(sub.owned_images || []);
+  let images = referencedImages;
+  let foreignImagesDropped = false;
+  if (sub.kind === 'wiki_edit' && asCreate) {
+    images = referencedImages.filter((id) => ownedSet.has(id));
+    foreignImagesDropped = referencedImages.some((id) => !ownedSet.has(id));
+  }
+  const folderMissing = sub.payload.folder_id != null && !sub.folder_exists;
+  const folderId = !folderMissing && sub.payload.folder_id != null ? String(sub.payload.folder_id) : '';
+  const status: 'rejected' | 'withdrawn' = sub.status === 'withdrawn' ? 'withdrawn' : 'rejected';
+
+  if (asCreate) {
+    return {
+      key: `sub:${sub.id}`,
+      kind: 'wiki_create',
+      title: sub.payload.title,
+      folder_id: folderId,
+      aliases: (sub.payload.aliases || []).join('\n'),
+      markdown: markdownWithSources,
+      images,
+      source_submission_id: sub.id,
+      source_submission_status: status,
+      source_submission_reason: sub.reason,
+      source_submission_reviewed_at: sub.reviewed_at,
+      source_folder_missing: folderMissing,
+      source_converted_from_deleted: sub.kind === 'wiki_edit',
+      source_foreign_images_dropped: foreignImagesDropped,
+    };
+  }
+
+  return {
+    key: entryKey(sub.entry_id!),
+    kind: 'wiki_edit',
+    entry_id: sub.entry_id!,
+    title: sub.payload.title,
+    folder_id: folderId,
+    aliases: (sub.payload.aliases || []).join('\n'),
+    markdown: markdownWithSources,
+    images,
+    base_revision_id: sub.payload.base_revision_id ?? undefined,
+    original: liveEntry ? entryToOriginal(liveEntry) : undefined,
+    source_submission_id: sub.id,
+    source_submission_status: status,
+    source_submission_reason: sub.reason,
+    source_submission_reviewed_at: sub.reviewed_at,
+    source_folder_missing: folderMissing,
+  };
+}
+
+function loadDismissedSubmissions(userId: number): Set<number> {
+  try {
+    const raw = localStorage.getItem(`wiki-dismissed-subs:${userId}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((v): v is number => typeof v === 'number' && Number.isInteger(v)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedSubmissions(userId: number, ids: Set<number>) {
+  try {
+    const key = `wiki-dismissed-subs:${userId}`;
+    if (ids.size === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    /* Best effort persistence. */
+  }
 }
 
 function isDraftDirty(draft: DraftRecord): boolean {
@@ -288,7 +424,7 @@ export function WikiEditPage() {
     return (
       <main id="main" className="main container">
         <ErrorState error={directory.error} retry={() => void directory.refetch()} />
-        <SiteLink href="/wiki.html">返回 Wiki 首页</SiteLink>
+        <SiteLink href="/wiki">返回 Wiki 首页</SiteLink>
       </main>
     );
   return (
@@ -298,6 +434,9 @@ export function WikiEditPage() {
       isOperator={user?.role === 'operator'}
       directory={directory.data!}
       initialEntryId={search.id && /^[1-9]\d*$/.test(search.id) ? Number(search.id) : null}
+      initialSubmissionId={
+        search.submission && /^[1-9]\d*$/.test(search.submission) ? Number(search.submission) : null
+      }
     />
   );
 }
@@ -307,11 +446,13 @@ function WikiWorkspace({
   isOperator,
   directory,
   initialEntryId,
+  initialSubmissionId,
 }: {
   userId: number;
   isOperator: boolean;
   directory: WikiDirectory;
   initialEntryId: number | null;
+  initialSubmissionId: number | null;
 }) {
   const navigate = useNavigate();
   const storageKey = `wiki-workspace:${userId}`;
@@ -372,6 +513,23 @@ function WikiWorkspace({
   const [submittedResult, setSubmittedResult] = useState<BatchResponse | null>(null);
   const [uploadsPending, setUploadsPending] = useState(0);
   const [uploadError, setUploadError] = useState('');
+  const [dismissedSubs, setDismissedSubs] = useState<Set<number>>(() =>
+    loadDismissedSubmissions(userId),
+  );
+  const [rejectedPanelOpen, setRejectedPanelOpen] = useState(true);
+  const [pendingOverwrite, setPendingOverwrite] = useState<RecoverableSubmission | null>(null);
+  const [submissionNotice, setSubmissionNotice] = useState<SubmissionNotice | null>(null);
+  const handledSubmissionRef = useRef<number | null>(null);
+
+  const recoverableQuery = useQuery(
+    endpoint<{ submissions: RecoverableSubmission[] }>('/api/wiki/submissions'),
+  );
+  const requestedSubmissionQuery = useQuery({
+    ...endpoint<{ submission: RecoverableSubmission }>(
+      `/api/wiki/submissions/${initialSubmissionId}`,
+    ),
+    enabled: initialSubmissionId !== null,
+  });
 
   useEffect(() => {
     let last = -1;
@@ -643,13 +801,165 @@ function WikiWorkspace({
     updateDraftFor(activeKey, patch);
   }
 
+  function dismissRecoverable(id: number) {
+    setDismissedSubs((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveDismissedSubmissions(userId, next);
+      return next;
+    });
+  }
+
+  function restoreSubmission(sub: RecoverableSubmission, { force = false } = {}) {
+    setSubmissionNotice(null);
+    setPendingOverwrite(null);
+    setUploadError('');
+    setDrawerOpen(false);
+    setDismissedSubs((prev) => {
+      if (!prev.has(sub.id)) return prev;
+      const next = new Set(prev);
+      next.delete(sub.id);
+      saveDismissedSubmissions(userId, next);
+      return next;
+    });
+
+    const isExistingEdit = sub.kind === 'wiki_edit' && sub.entry_exists && sub.entry_id != null;
+    if (isExistingEdit) {
+      const targetKey = entryKey(sub.entry_id!);
+      const existing = draftsRef.current[targetKey];
+      if (existing && existing.source_submission_id === sub.id) {
+        setActiveKey(targetKey);
+        if (existing.source_banner_dismissed) {
+          updateDraftFor(targetKey, { source_banner_dismissed: false });
+        }
+        void navigate({ to: '/wiki-edit', search: { id: String(sub.entry_id) }, replace: true });
+        return;
+      }
+      if (!force && existing && isDraftDirty(existing)) {
+        setPendingOverwrite(sub);
+        setActiveKey(targetKey);
+        void navigate({ to: '/wiki-edit', search: { id: String(sub.entry_id) }, replace: true });
+        return;
+      }
+      const restored = submissionToDraft(sub, loadedRef.current[sub.entry_id!]);
+      setDrafts((prev) => {
+        const next: Record<string, DraftRecord> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (v.kind === 'wiki_create' && !v.source_submission_id && !isDraftDirty(v)) continue;
+          next[k] = v;
+        }
+        next[restored.key] = restored;
+        return next;
+      });
+      if (sub.payload.summary.trim()) {
+        setCommitNote((prev) => (prev.trim() ? prev : sub.payload.summary.trim()));
+      }
+      setActiveKey(targetKey);
+      void navigate({ to: '/wiki-edit', search: { id: String(sub.entry_id) }, replace: true });
+      return;
+    }
+
+    const targetKey = `sub:${sub.id}`;
+    const existing = draftsRef.current[targetKey];
+    if (existing) {
+      setActiveKey(targetKey);
+      if (existing.source_banner_dismissed) {
+        updateDraftFor(targetKey, { source_banner_dismissed: false });
+      }
+      void navigate({ to: '/wiki-edit', search: {}, replace: true });
+      return;
+    }
+    const restored = submissionToDraft(sub);
+    setDrafts((prev) => {
+      const next: Record<string, DraftRecord> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.kind === 'wiki_create' && !v.source_submission_id && !isDraftDirty(v)) continue;
+        next[k] = v;
+      }
+      next[restored.key] = restored;
+      return next;
+    });
+    if (sub.payload.summary.trim() && sub.payload.summary.trim() !== '创建词条') {
+      setCommitNote((prev) => (prev.trim() ? prev : sub.payload.summary.trim()));
+    }
+    if (restored.folder_id) {
+      const targetFolder = directory.folders.find((f) => String(f.id) === restored.folder_id);
+      if (targetFolder) {
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          next.add(targetFolder.id);
+          if (targetFolder.parent_id) next.add(targetFolder.parent_id);
+          return next;
+        });
+      }
+    }
+    setActiveKey(targetKey);
+    void navigate({ to: '/wiki-edit', search: {}, replace: true });
+  }
+
+  useEffect(() => {
+    if (initialSubmissionId === null) {
+      handledSubmissionRef.current = null;
+      return;
+    }
+    if (handledSubmissionRef.current === initialSubmissionId) return;
+    if (requestedSubmissionQuery.error) {
+      handledSubmissionRef.current = initialSubmissionId;
+      setSubmissionNotice({
+        tone: 'error',
+        text: requestedSubmissionQuery.error.message || '无法加载该申请的内容。',
+      });
+      void navigate({
+        to: '/wiki-edit',
+        search: initialEntryId ? { id: String(initialEntryId) } : {},
+        replace: true,
+      });
+      return;
+    }
+    const sub = requestedSubmissionQuery.data?.submission;
+    if (!sub || sub.id !== initialSubmissionId) return;
+    handledSubmissionRef.current = initialSubmissionId;
+    if (!sub.recoverable) {
+      if (sub.status === 'approved') {
+        setSubmissionNotice({
+          tone: 'info',
+          text: `申请 #${sub.id} 已通过审核，无需重新编辑。`,
+          linkHref: sub.published_id ? `/wiki?id=${sub.published_id}` : '/wiki',
+          linkLabel: '查看已公开词条',
+        });
+      } else {
+        setSubmissionNotice({
+          tone: 'info',
+          text: `申请 #${sub.id} 仍在待审核状态，如需修改请先撤回申请。`,
+          linkHref: `/profile?submission=${sub.id}#submissions`,
+          linkLabel: '前往我的申请',
+        });
+      }
+      void navigate({
+        to: '/wiki-edit',
+        search: initialEntryId ? { id: String(initialEntryId) } : {},
+        replace: true,
+      });
+      return;
+    }
+    restoreSubmission(sub);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    initialSubmissionId,
+    initialEntryId,
+    requestedSubmissionQuery.data?.submission,
+    requestedSubmissionQuery.error,
+  ]);
+
   function selectFile(key: string) {
     setActiveKey(key);
     setDrawerOpen(false);
     setUploadError('');
+    setPendingOverwrite(null);
     const id = parseEntryId(key);
     void navigate({
-      to: '/wiki-edit.html',
+      to: '/wiki-edit',
       search: id !== null ? { id: String(id) } : {},
       replace: true,
     });
@@ -663,7 +973,7 @@ function WikiWorkspace({
     setDrawerOpen(false);
     setUploadError('');
     setTreeMode('all');
-    void navigate({ to: '/wiki-edit.html', search: {}, replace: true });
+    void navigate({ to: '/wiki-edit', search: {}, replace: true });
   }
 
   function discardFile(key: string) {
@@ -857,6 +1167,7 @@ function WikiWorkspace({
             ...(d.kind === 'wiki_edit'
               ? { entry_id: d.entry_id, base_revision_id: d.base_revision_id }
               : {}),
+            ...(d.source_submission_id ? { source_submission_id: d.source_submission_id } : {}),
             title: d.title,
             folder_id: d.folder_id ? Number(d.folder_id) : null,
             aliases: d.aliases
@@ -917,6 +1228,51 @@ function WikiWorkspace({
     () => Object.values(drafts).filter((d) => d.kind === 'wiki_create'),
     [drafts],
   );
+
+  const restoredSubmissionIds = useMemo(
+    () =>
+      new Set(
+        Object.values(drafts)
+          .map((d) => d.source_submission_id)
+          .filter((id): id is number => typeof id === 'number'),
+      ),
+    [drafts],
+  );
+
+  const actionableSubmissions = useMemo(
+    () =>
+      (recoverableQuery.data?.submissions || []).filter(
+        (s) =>
+          s.recoverable &&
+          !s.resubmitted &&
+          !dismissedSubs.has(s.id) &&
+          !restoredSubmissionIds.has(s.id),
+      ),
+    [recoverableQuery.data?.submissions, dismissedSubs, restoredSubmissionIds],
+  );
+
+  const matchingEntrySubmission = useMemo(
+    () =>
+      activeEntryId !== null
+        ? actionableSubmissions.find(
+            (s) => s.kind === 'wiki_edit' && s.entry_exists && s.entry_id === activeEntryId,
+          ) || null
+        : null,
+    [actionableSubmissions, activeEntryId],
+  );
+
+  const actionableCreateSubmissions = useMemo(
+    () =>
+      actionableSubmissions.filter(
+        (s) => s.kind === 'wiki_create' || (s.kind === 'wiki_edit' && !s.entry_exists),
+      ),
+    [actionableSubmissions],
+  );
+
+  const awaitingRequestedSubmission =
+    initialSubmissionId !== null &&
+    handledSubmissionRef.current !== initialSubmissionId &&
+    requestedSubmissionQuery.isPending;
 
   const matchesFilter = (title: string, aliases: string[] = []) =>
     !normalizedFilter ||
@@ -1055,14 +1411,14 @@ function WikiWorkspace({
             <div className="row">
               {submittedResult.published ? (
                 publishedTarget ? (
-                  <SiteLink href={`/wiki.html?id=${publishedTarget}`}>查看词条</SiteLink>
+                  <SiteLink href={`/wiki?id=${publishedTarget}`}>查看词条</SiteLink>
                 ) : null
               ) : (
-                <SiteLink href={`/profile.html?submission=${submittedResult.id}#home`}>
+                <SiteLink href={`/profile?submission=${submittedResult.id}#submissions`}>
                   查看我的申请
                 </SiteLink>
               )}
-              <SiteLink href={publishedTarget ? `/wiki.html?id=${publishedTarget}` : '/wiki.html'}>
+              <SiteLink href={publishedTarget ? `/wiki?id=${publishedTarget}` : '/wiki'}>
                 返回 Wiki
               </SiteLink>
               <button type="button" className="btn" onClick={() => setSubmittedResult(null)}>
@@ -1115,15 +1471,15 @@ function WikiWorkspace({
               />
             </svg>
             <span>文件目录</span>
-            {dirtyDrafts.length > 0 && (
+            {dirtyDrafts.length + actionableSubmissions.length > 0 && (
               <span className="wiki-ide__drawer-count" aria-hidden="true">
-                {dirtyDrafts.length}
+                {dirtyDrafts.length + actionableSubmissions.length}
               </span>
             )}
           </button>
           <SiteLink
             className="wiki-ide__back"
-            href={activeEntryId ? `/wiki.html?id=${activeEntryId}` : '/wiki.html'}
+            href={activeEntryId ? `/wiki?id=${activeEntryId}` : '/wiki'}
           >
             ← 返回阅读
           </SiteLink>
@@ -1241,6 +1597,83 @@ function WikiWorkspace({
             </div>
           </div>
           <nav className="wiki-ide-tree" aria-label="词条列表">
+            {treeMode === 'all' &&
+              (() => {
+                const visibleActionable = actionableSubmissions.filter((s) =>
+                  matchesFilter(s.payload.title || '未命名词条', s.payload.aliases),
+                );
+                if (!visibleActionable.length) return null;
+                return (
+                  <div className="wiki-ide-rejected">
+                    <button
+                      type="button"
+                      className="wiki-ide-rejected__toggle"
+                      aria-expanded={rejectedPanelOpen}
+                      onClick={() => setRejectedPanelOpen((v) => !v)}
+                    >
+                      <span
+                        className={`wiki-ide-tree__caret ${rejectedPanelOpen ? 'is-open' : ''}`}
+                        aria-hidden="true"
+                      >
+                        ▸
+                      </span>
+                      <span className="wiki-ide-rejected__title">已退回草稿</span>
+                      <span className="wiki-ide-badge wiki-ide-badge--rejected">
+                        {visibleActionable.length}
+                      </span>
+                    </button>
+                    {rejectedPanelOpen && (
+                      <ul className="wiki-ide-rejected__list">
+                        {visibleActionable.map((sub) => (
+                          <li className="wiki-ide-rejected__item" key={sub.id}>
+                            <button
+                              type="button"
+                              className="wiki-ide-rejected__btn"
+                              aria-label={`恢复${sub.status === 'rejected' ? '未通过' : '已撤回'}的申请 #${sub.id}「${sub.payload.title || '未命名词条'}」`}
+                              onClick={() => restoreSubmission(sub)}
+                            >
+                              <span className="wiki-ide-rejected__head">
+                                <span
+                                  className={`wiki-ide-badge ${
+                                    sub.status === 'rejected'
+                                      ? 'wiki-ide-badge--rejected'
+                                      : 'wiki-ide-badge--withdrawn'
+                                  }`}
+                                >
+                                  {sub.status === 'rejected' ? '退回' : '撤回'}
+                                </span>
+                                <span className="wiki-ide-rejected__name">
+                                  {sub.payload.title || '未命名词条'}
+                                </span>
+                              </span>
+                              {sub.reason ? (
+                                <span className="wiki-ide-rejected__reason">{sub.reason}</span>
+                              ) : sub.kind === 'wiki_edit' && !sub.entry_exists ? (
+                                <span className="wiki-ide-rejected__reason">
+                                  原词条已删除，将恢复为新词条
+                                </span>
+                              ) : (
+                                <span className="wiki-ide-rejected__reason">
+                                  点击恢复草稿继续编辑
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="wiki-ide-tree__discard"
+                              aria-label={`忽略已退回的申请 #${sub.id}`}
+                              title="不再提示（仍可在我的申请中恢复）"
+                              onClick={() => dismissRecoverable(sub.id)}
+                            >
+                              ×
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })()}
             {rootNewDrafts.length === 0 && rootEntries.length === 0 && topFolders.length === 0 ? (
               <p className="wiki-ide-tree__empty">
                 {treeMode === 'changed' ? '还没有未提交的更改' : '未找到匹配的词条'}
@@ -1265,7 +1698,8 @@ function WikiWorkspace({
         </aside>
 
         <section className="wiki-ide__main" aria-label="词条编辑区">
-          {activeEntryId !== null && activeEntryQuery.isPending && !currentDraft ? (
+          {awaitingRequestedSubmission ||
+          (activeEntryId !== null && activeEntryQuery.isPending && !currentDraft) ? (
             <div className="wiki-ide__state">
               <Loading />
             </div>
@@ -1279,6 +1713,223 @@ function WikiWorkspace({
           ) : (
             currentDraft && (
               <>
+                {submissionNotice && (
+                  <div
+                    className={`callout wiki-ide__banner ${
+                      submissionNotice.tone === 'error' ? 'wiki-ide__banner--rejected' : ''
+                    }`}
+                    role={submissionNotice.tone === 'error' ? 'alert' : 'status'}
+                  >
+                    <div className="wiki-ide__banner-copy">
+                      <span>{submissionNotice.text}</span>
+                    </div>
+                    <div className="wiki-ide__banner-actions">
+                      {submissionNotice.linkHref && submissionNotice.linkLabel && (
+                        <SiteLink className="btn btn--sm" href={submissionNotice.linkHref}>
+                          {submissionNotice.linkLabel}
+                        </SiteLink>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => setSubmissionNotice(null)}
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {pendingOverwrite && (
+                  <div className="callout wiki-ide__banner wiki-ide__banner--warn" role="alert">
+                    <div className="wiki-ide__banner-copy">
+                      <strong>
+                        当前词条已有本地未提交的修改，是否用申请 #{pendingOverwrite.id}{' '}
+                        的内容覆盖？
+                      </strong>
+                      {pendingOverwrite.reason && (
+                        <span className="wiki-ide__banner-reason">
+                          审核说明：{pendingOverwrite.reason}
+                        </span>
+                      )}
+                    </div>
+                    <div className="wiki-ide__banner-actions">
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--primary"
+                        onClick={() => restoreSubmission(pendingOverwrite, { force: true })}
+                      >
+                        用申请 #{pendingOverwrite.id} 覆盖
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => setPendingOverwrite(null)}
+                      >
+                        保留本地草稿
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {currentDraft.source_submission_id && !currentDraft.source_banner_dismissed && (
+                  <div
+                    className={`callout wiki-ide__banner ${
+                      currentDraft.source_submission_status === 'rejected'
+                        ? 'wiki-ide__banner--rejected'
+                        : 'wiki-ide__banner--withdrawn'
+                    }`}
+                    role="status"
+                  >
+                    <div className="wiki-ide__banner-copy">
+                      <strong>
+                        正在重新编辑
+                        {currentDraft.source_submission_status === 'rejected'
+                          ? '未通过'
+                          : '已撤回'}
+                        的申请 #{currentDraft.source_submission_id}
+                      </strong>
+                      {currentDraft.source_submission_reason && (
+                        <span className="wiki-ide__banner-reason">
+                          审核说明：{currentDraft.source_submission_reason}
+                        </span>
+                      )}
+                      {currentDraft.source_folder_missing && (
+                        <span className="wiki-ide__banner-hint">
+                          原归属文件夹已被删除，已默认切回根目录，可重新选择。
+                        </span>
+                      )}
+                      {currentDraft.source_converted_from_deleted && (
+                        <span className="wiki-ide__banner-hint">
+                          原词条已被删除，已将提交内容恢复为新建词条草稿。
+                        </span>
+                      )}
+                      {currentDraft.source_foreign_images_dropped && (
+                        <span className="wiki-ide__banner-hint">
+                          原词条中由他人上传的配图无法直接复用，如需保留请重新上传。
+                        </span>
+                      )}
+                    </div>
+                    <div className="wiki-ide__banner-actions">
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => changeActive({ source_banner_dismissed: true })}
+                      >
+                        收起说明
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {activeEntryId !== null &&
+                  !dirtyKeys.has(activeKey) &&
+                  matchingEntrySubmission &&
+                  !pendingOverwrite && (
+                    <div
+                      className="callout wiki-ide__banner wiki-ide__banner--recover"
+                      role="status"
+                    >
+                      <div className="wiki-ide__banner-copy">
+                        <strong>
+                          你对此词条的
+                          {matchingEntrySubmission.status === 'rejected'
+                            ? '修改申请未通过审核'
+                            : '修改申请已撤回'}
+                          （申请 #{matchingEntrySubmission.id}）
+                        </strong>
+                        {matchingEntrySubmission.reason && (
+                          <span className="wiki-ide__banner-reason">
+                            审核说明：{matchingEntrySubmission.reason}
+                          </span>
+                        )}
+                      </div>
+                      <div className="wiki-ide__banner-actions">
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--primary"
+                          onClick={() => restoreSubmission(matchingEntrySubmission)}
+                        >
+                          恢复上次草稿
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--sm"
+                          onClick={() => dismissRecoverable(matchingEntrySubmission.id)}
+                        >
+                          忽略
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                {activeEntryId === null &&
+                  currentDraft.kind === 'wiki_create' &&
+                  !currentDraft.source_submission_id &&
+                  !isDraftDirty(currentDraft) &&
+                  actionableCreateSubmissions.length > 0 &&
+                  !pendingOverwrite && (
+                    <div
+                      className="callout wiki-ide__banner wiki-ide__banner--recover"
+                      role="status"
+                    >
+                      {actionableCreateSubmissions.length === 1 ? (
+                        <>
+                          <div className="wiki-ide__banner-copy">
+                            <strong>
+                              你有 1 份
+                              {actionableCreateSubmissions[0].status === 'rejected'
+                                ? '未通过'
+                                : '已撤回'}
+                              的新建词条草稿「
+                              {actionableCreateSubmissions[0].payload.title || '未命名词条'}」
+                            </strong>
+                            {actionableCreateSubmissions[0].reason && (
+                              <span className="wiki-ide__banner-reason">
+                                审核说明：{actionableCreateSubmissions[0].reason}
+                              </span>
+                            )}
+                          </div>
+                          <div className="wiki-ide__banner-actions">
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              onClick={() => restoreSubmission(actionableCreateSubmissions[0])}
+                            >
+                              恢复草稿
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--sm"
+                              onClick={() => dismissRecoverable(actionableCreateSubmissions[0].id)}
+                            >
+                              忽略
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="wiki-ide__banner-copy">
+                            <strong>
+                              你有 {actionableCreateSubmissions.length} 份已退回的新建词条草稿可恢复
+                            </strong>
+                            <span className="wiki-ide__banner-hint">
+                              可在左侧「已退回草稿」中选择并恢复原提交内容。
+                            </span>
+                          </div>
+                          <div className="wiki-ide__banner-actions">
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              onClick={() => {
+                                setTreeMode('all');
+                                setRejectedPanelOpen(true);
+                                if (isCompact) setDrawerOpen(true);
+                              }}
+                            >
+                              查看已退回草稿
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 {activeLocked && (
                   <p className="callout wiki-ide__banner" role="status">
                     {fetchedEntry?.manual_locked
@@ -1288,21 +1939,33 @@ function WikiWorkspace({
                   </p>
                 )}
                 {activeStale && fetchedEntry && (
-                  <p className="callout wiki-ide__banner" role="alert">
-                    公开版本已变化。请先对照最新内容合并草稿，再确认使用最新版本。
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() =>
-                        changeActive({
-                          base_revision_id: fetchedEntry.current_revision_id,
-                          original: entryToOriginal(fetchedEntry),
-                        })
-                      }
-                    >
-                      已合并，使用最新版本
-                    </button>
-                  </p>
+                  <div className="callout wiki-ide__banner wiki-ide__banner--warn" role="alert">
+                    <div className="wiki-ide__banner-copy">
+                      <span>公开版本已变化。请先对照最新内容合并草稿，再确认使用最新版本。</span>
+                    </div>
+                    <div className="wiki-ide__banner-actions">
+                      <a
+                        className="btn btn--sm"
+                        href={`/wiki?id=${fetchedEntry.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        查看最新公开版本 ↗
+                      </a>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() =>
+                          changeActive({
+                            base_revision_id: fetchedEntry.current_revision_id,
+                            original: entryToOriginal(fetchedEntry),
+                          })
+                        }
+                      >
+                        已合并，使用最新版本
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 <div className={`wiki-ide__meta ${mobileMetaOpen ? 'is-expanded' : ''}`}>
@@ -1482,6 +2145,15 @@ function WikiWorkspace({
                     >
                       {showAliases ? '收起别名' : '设置别名'}
                     </button>
+                    {currentDraft.source_submission_id && currentDraft.source_banner_dismissed && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => changeActive({ source_banner_dismissed: false })}
+                      >
+                        查看审核说明
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1793,7 +2465,7 @@ function WikiWorkspace({
               <p role="alert" className="field__error">
                 {submitMutation.error.message}
                 {typeof conflictId === 'number' && (
-                  <SiteLink href={`/wiki.html?id=${conflictId}`}> 查看已有词条</SiteLink>
+                  <SiteLink href={`/wiki?id=${conflictId}`}> 查看已有词条</SiteLink>
                 )}
               </p>
             )}

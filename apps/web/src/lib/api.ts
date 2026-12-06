@@ -50,12 +50,15 @@ export const endpoint = <T>(path: string, auth = true) =>
     queryFn: ({ signal }) => api<T>(path, { signal, auth }),
   });
 export function loginUrl() {
-  return `/login.html?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
+  return `/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
 }
-export function nextUrl(fallback = 'index.html') {
-  const next = new URLSearchParams(location.search).get('next') || fallback;
-  return /^(?:\/(?!\/)|[a-zA-Z0-9_-]+\.html(?:[?#]|$))/.test(next) && !/[\\\x00-\x1f]/.test(next)
-    ? next
+export function nextUrl(fallback = '/') {
+  const raw = new URLSearchParams(location.search).get('next') || fallback;
+  const next = raw.replace(/^\/index\.html(?=[?#]|$)/, '/').replace(/^index\.html(?=[?#]|$)/, '/');
+  return /^(?:\/(?!\/)|[a-zA-Z0-9_-]+(?:\.html)?(?:[?#]|$))/.test(next) && !/[\\\x00-\x1f]/.test(next)
+    ? next.startsWith('/')
+      ? next
+      : `/${next}`
     : fallback;
 }
 export function formValues(form: HTMLFormElement) {

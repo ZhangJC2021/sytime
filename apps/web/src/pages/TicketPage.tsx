@@ -1,9 +1,11 @@
-import { roleLabels } from '@sytime/shared';
+import { roleLabels, userHandleLabel } from '@sytime/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { PersonLink } from '../components/PersonLink';
 import { SiteLink } from '../components/SiteLink';
+import { TicketMarkdown } from '../components/TicketMarkdown';
+import { TicketMarkdownEditor, type MarkdownEditorTab } from '../components/TicketMarkdownEditor';
 import {
   avatarUser,
   formatRelativeTime,
@@ -29,6 +31,7 @@ import {
   Icon,
   Loading,
   RoleTag,
+  UserName,
   useToast,
 } from '../components/ui';
 import { api, endpoint, formatTime, queryClient } from '../lib/api';
@@ -51,7 +54,11 @@ export function TicketPage() {
 
 function renderEvent(item: TicketTimelineItem) {
   const actorName = personLabel(item.author, '工作人员');
-  const actorNode = <PersonLink id={item.author.id}>{actorName}</PersonLink>;
+  const actorNode = (
+    <PersonLink id={item.author.id} username={item.author.username}>
+      {actorName}
+    </PersonLink>
+  );
   const meta = item.meta || {};
   const eventType = String(meta.event || '');
 
@@ -158,6 +165,7 @@ function TicketDetailContent() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [composerMode, setComposerMode] = useState<'reply' | 'internal_note'>('reply');
+  const [editorTab, setEditorTab] = useState<MarkdownEditorTab>('write');
   const [content, setContent] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [escalateConfirm, setEscalateConfirm] = useState(false);
@@ -191,6 +199,7 @@ function TicketDetailContent() {
       }),
     onSuccess: (data, vars) => {
       setContent('');
+      setEditorTab('write');
       if (ticketId) {
         queryClient.setQueryData([`/api/tickets/${ticketId}`, true], data);
       }
@@ -257,7 +266,7 @@ function TicketDetailContent() {
       if (data.escalated) {
         toast('已将此工单转交仅运营者处理');
         invalidateAll();
-        void navigate({ to: '/admin.html', hash: 'tickets' });
+        void navigate({ to: '/admin', hash: 'tickets' });
         return;
       }
       if (ticketId) {
@@ -273,7 +282,7 @@ function TicketDetailContent() {
     return (
       <main id="main" className="main container ticket-page">
         <Empty icon="clipboard" title="工单编号无效" description="请从工单列表或消息箱进入工单。">
-          <SiteLink className="btn" href="/settings.html#tickets">
+          <SiteLink className="btn" href="/settings#tickets">
             返回我的工单
           </SiteLink>
         </Empty>
@@ -301,7 +310,7 @@ function TicketDetailContent() {
   const { ticket, timeline, permissions, eligible_staff = [] } = query.data;
   const isEnded = ticket.status === 'resolved' || ticket.status === 'closed';
   const isAssignedToMe = ticket.assignees?.some((a) => a.id === user?.id) ?? false;
-  const backHref = permissions.can_staff ? '/admin.html#tickets' : '/settings.html#tickets';
+  const backHref = permissions.can_staff ? '/admin#tickets' : '/settings#tickets';
   const backLabel = permissions.can_staff ? '返回后台工单列表' : '返回我的工单';
   const trimmed = content.trim();
   const busy =
@@ -316,13 +325,42 @@ function TicketDetailContent() {
         composerMode === 'internal_note' ? '请先输入内部备注内容' : '请先输入回复内容',
         'error',
       );
-      textareaRef.current?.focus();
+      setEditorTab('write');
+      requestAnimationFrame(() => textareaRef.current?.focus());
       return;
     }
     replyMutation.mutate({
       content: trimmed,
       kind: permissions.can_note ? composerMode : 'reply',
       ...(nextStatus ? { next_status: nextStatus } : {}),
+    });
+  };
+
+  const canCompose = permissions.can_staff || !isEnded;
+
+  const quotePost = (source: string, isInternalNote: boolean) => {
+    if (!canCompose) return;
+    if (isInternalNote && permissions.can_note) {
+      setComposerMode('internal_note');
+    }
+    const quoted = source
+      .replace(/\r\n?/g, '\n')
+      .trim()
+      .split('\n')
+      .map((line) => (line ? `> ${line}` : '>'))
+      .join('\n');
+    setEditorTab('write');
+    setContent((prev) => {
+      const next = prev.trim() ? `${prev.trimEnd()}\n\n${quoted}\n\n` : `${quoted}\n\n`;
+      return next.slice(0, 2000);
+    });
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
     });
   };
 
@@ -380,8 +418,12 @@ function TicketDetailContent() {
             {ticketVisibility[ticket.visibility] || '管理员及以上'}
           </span>
           <span>
-            <PersonLink id={ticket.author?.id ?? ticket.user_id}>
-              <strong>{personLabel(ticket.author, ticket.username)}</strong>
+            <PersonLink
+              className="user-link-plain"
+              id={ticket.author?.id ?? ticket.user_id}
+              username={ticket.author?.username}
+            >
+              <UserName user={ticket.author || { id: ticket.user_id, username: ticket.username }} />
             </PersonLink>{' '}
             提交于{' '}
             <time dateTime={new Date(ticket.created_at * 1000).toISOString()}>
@@ -408,23 +450,44 @@ function TicketDetailContent() {
                   })}
                   size="sm"
                 />
-                <PersonLink className="ticket-post__name" id={ticket.author?.id ?? ticket.user_id}>
-                  {personLabel(ticket.author, ticket.username)}
+                <PersonLink
+                  className="ticket-post__name"
+                  id={ticket.author?.id ?? ticket.user_id}
+                  username={ticket.author?.username}
+                >
+                  <UserName
+                    user={ticket.author || { id: ticket.user_id, username: ticket.username }}
+                  />
                 </PersonLink>
                 {ticket.author?.role && (
                   <RoleTag role={ticket.author.role} showRole={ticket.author.show_role} />
                 )}
                 <span className="ticket-author-pill">提交人</span>
               </div>
-              <time
-                className="ticket-post__time"
-                dateTime={new Date(ticket.created_at * 1000).toISOString()}
-                title={formatTime(ticket.created_at)}
-              >
-                {formatTime(ticket.created_at)}
-              </time>
+              <div className="ticket-post__head-right">
+                {canCompose && (
+                  <button
+                    type="button"
+                    className="ticket-post__quote-btn"
+                    aria-label="引用工单正文回复"
+                    onClick={() => quotePost(ticket.content, false)}
+                  >
+                    <Icon name="message" />
+                    <span>引用</span>
+                  </button>
+                )}
+                <time
+                  className="ticket-post__time"
+                  dateTime={new Date(ticket.created_at * 1000).toISOString()}
+                  title={formatTime(ticket.created_at)}
+                >
+                  {formatTime(ticket.created_at)}
+                </time>
+              </div>
             </div>
-            <div className="ticket-post__body">{ticket.content}</div>
+            <div className="ticket-post__body">
+              <TicketMarkdown source={ticket.content} />
+            </div>
           </article>
 
           {/* 时间线：回复、内部备注与状态动态 */}
@@ -464,8 +527,12 @@ function TicketDetailContent() {
                   <div className="ticket-post__head">
                     <div className="ticket-post__author">
                       <Avatar user={avatarUser(item.author)} size="sm" />
-                      <PersonLink className="ticket-post__name" id={item.author.id}>
-                        {personLabel(item.author, '工作人员')}
+                      <PersonLink
+                        className="ticket-post__name"
+                        id={item.author.id}
+                        username={item.author.username}
+                      >
+                        <UserName user={item.author} />
                       </PersonLink>
                       {item.author.role && (
                         <RoleTag role={item.author.role} showRole={item.author.show_role} />
@@ -485,15 +552,34 @@ function TicketDetailContent() {
                         )}
                       </div>
                     </div>
-                    <time
-                      className="ticket-post__time"
-                      dateTime={new Date(item.created_at * 1000).toISOString()}
-                      title={formatTime(item.created_at)}
-                    >
-                      {formatTime(item.created_at)}
-                    </time>
+                    <div className="ticket-post__head-right">
+                      {canCompose && (
+                        <button
+                          type="button"
+                          className="ticket-post__quote-btn"
+                          aria-label={
+                            isNote
+                              ? `引用 ${personLabel(item.author)} 的内部备注`
+                              : `引用 ${personLabel(item.author)} 的回复`
+                          }
+                          onClick={() => quotePost(item.content, isNote)}
+                        >
+                          <Icon name="message" />
+                          <span>引用</span>
+                        </button>
+                      )}
+                      <time
+                        className="ticket-post__time"
+                        dateTime={new Date(item.created_at * 1000).toISOString()}
+                        title={formatTime(item.created_at)}
+                      >
+                        {formatTime(item.created_at)}
+                      </time>
+                    </div>
                   </div>
-                  <div className="ticket-post__body">{item.content}</div>
+                  <div className="ticket-post__body">
+                    <TicketMarkdown source={item.content} />
+                  </div>
                 </article>
               </div>
             );
@@ -580,8 +666,9 @@ function TicketDetailContent() {
                         type="button"
                         className="ticket-template-btn"
                         onClick={() => {
+                          setEditorTab('write');
                           setContent((prev) => (prev.trim() ? `${prev.trim()}\n${tpl}` : tpl));
-                          textareaRef.current?.focus();
+                          requestAnimationFrame(() => textareaRef.current?.focus());
                         }}
                       >
                         {tpl.slice(0, 14)}…
@@ -590,36 +677,34 @@ function TicketDetailContent() {
                   </div>
                 )}
 
-                <label className="sr-only" htmlFor={replyInputId}>
-                  {effectiveMode === 'internal_note' ? '内部备注内容' : '回复内容'}
-                </label>
-                <textarea
-                  ref={textareaRef}
+                <TicketMarkdownEditor
                   id={replyInputId}
                   name="content"
-                  className="textarea ticket-composer__textarea"
+                  srLabel={effectiveMode === 'internal_note' ? '内部备注内容' : '回复内容'}
+                  textareaRef={textareaRef}
+                  textareaClassName="ticket-composer__textarea"
                   maxLength={2000}
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      e.preventDefault();
-                      if (effectiveMode === 'reply' && isEnded) {
-                        submitReply('pending');
-                      } else {
-                        submitReply();
-                      }
+                  onChange={setContent}
+                  activeTab={editorTab}
+                  onTabChange={setEditorTab}
+                  tone={effectiveMode === 'internal_note' ? 'note' : 'default'}
+                  showCounter={false}
+                  onSubmitShortcut={() => {
+                    if (effectiveMode === 'reply' && isEnded) {
+                      submitReply('pending');
+                    } else {
+                      submitReply();
                     }
                   }}
                   placeholder={
                     effectiveMode === 'internal_note'
-                      ? '输入仅工作人员可见的排查记录或协作说明…'
+                      ? '输入仅工作人员可见的排查记录或协作说明（支持 Markdown）…'
                       : isEnded
-                        ? '输入回复内容并重新打开此工单…'
+                        ? '输入回复内容并重新打开此工单（支持 Markdown）…'
                         : permissions.can_staff
-                          ? '输入回复内容，提交后将通知工单提交人…'
-                          : '补充更多细节或回复工作人员…'
+                          ? '输入回复内容，提交后将通知工单提交人（支持 Markdown）…'
+                          : '补充更多细节或回复工作人员（支持 Markdown）…'
                   }
                 />
               </div>
@@ -773,8 +858,12 @@ function TicketDetailContent() {
                   <div className="ticket-assignee-item" key={member.id}>
                     <div className="ticket-assignee-item__who">
                       <Avatar user={avatarUser(member)} size="xs" />
-                      <PersonLink className="ticket-assignee-item__name" id={member.id}>
-                        {personLabel(member)}
+                      <PersonLink
+                        className="ticket-assignee-item__name"
+                        id={member.id}
+                        username={member.username}
+                      >
+                        <UserName user={member} />
                       </PersonLink>
                       <RoleTag role={member.role} />
                     </div>
@@ -938,10 +1027,11 @@ function TicketDetailContent() {
                   <PersonLink
                     className="ticket-participant-link"
                     id={p.id}
+                    username={p.username}
                     key={p.id ?? p.username}
                   >
                     <Avatar user={avatarUser(p)} size="xs" />
-                    <span>{personLabel(p)}</span>
+                    <UserName user={p} />
                   </PersonLink>
                 ))}
               </div>
@@ -956,14 +1046,14 @@ function TicketDetailContent() {
                 <div>
                   <dt>账号</dt>
                   <dd>
-                    <PersonLink id={ticket.author.id}>
-                      {personLabel(ticket.author, ticket.username)}
+                    <PersonLink id={ticket.author.id} username={ticket.author.username}>
+                      <UserName user={ticket.author} />
                     </PersonLink>
                   </dd>
                 </div>
                 <div>
-                  <dt>用户名</dt>
-                  <dd>{ticket.author.username || '—'}</dd>
+                  <dt>拾光号</dt>
+                  <dd>{userHandleLabel(ticket.author) || '—'}</dd>
                 </div>
                 <div>
                   <dt>身份</dt>

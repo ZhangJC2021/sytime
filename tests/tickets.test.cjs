@@ -84,7 +84,7 @@ test('工单系统：独立详情、多轮回复、多人协办、内部备注�
   const adminBMessages = (await api('/api/messages', { token: adminB.token })).data.messages;
   const assignMsg = adminBMessages.find((m) => m.title === '你被指派协助处理工单');
   assert.ok(assignMsg);
-  assert.equal(assignMsg.target.url, `/ticket.html?id=${ticketId}`);
+  assert.equal(assignMsg.target.url, `/ticket?id=${ticketId}`);
 
   // 3. Internal note by adminA: visible to adminB, invisible to student
   const note = await api(`/api/tickets/${ticketId}/replies`, {
@@ -246,4 +246,43 @@ test('工单系统：独立详情、多轮回复、多人协办、内部备注�
   assert.ok(
     legacyDetail.data.timeline.some((m) => m.kind === 'reply' && m.content === '旧批复'),
   );
+
+  // Markdown content is preserved verbatim while list excerpts and notifications strip syntax
+  const mdTicket = await api('/api/tickets', {
+    method: 'POST',
+    token: student.token,
+    body: {
+      title: 'Markdown 工单测试',
+      content: '## 复现步骤\n\n- [ ] 打开[校园地图](/map)\n- 查看 **北门** `marker-1`',
+      category: 'bug',
+      visibility: 'admin',
+    },
+  });
+  assert.equal(mdTicket.status, 201);
+  const mdId = mdTicket.data.ticket.id;
+  const mdReply = await api(`/api/tickets/${mdId}/replies`, {
+    method: 'POST',
+    token: operator.token,
+    body: {
+      content: '### 排查结果\n\n已修复 **北门坐标**，详情见 [Wiki](/wiki?id=1)\n```json\n{"ok":true}\n```',
+    },
+  });
+  assert.equal(mdReply.status, 201);
+  assert.ok(mdReply.data.ticket.content.includes('## 复现步骤'));
+  assert.ok(mdReply.data.timeline.some((m) => m.kind === 'reply' && m.content.includes('```json')));
+
+  const mineAfterMd = await api('/api/tickets/mine', { token: student.token });
+  const mdItem = mineAfterMd.data.tickets.find((item) => item.id === mdId);
+  assert.ok(mdItem);
+  assert.ok(mdItem.last_reply_excerpt.includes('排查结果'));
+  assert.ok(mdItem.last_reply_excerpt.includes('北门坐标'));
+  assert.equal(mdItem.last_reply_excerpt.includes('###'), false);
+  assert.equal(mdItem.last_reply_excerpt.includes('**'), false);
+  assert.equal(mdItem.last_reply_excerpt.includes('```'), false);
+
+  const studentMsgs = (await api('/api/messages', { token: student.token })).data.messages;
+  const mdNotify = studentMsgs.find((m) => m.body.includes('Markdown 工单测试'));
+  assert.ok(mdNotify);
+  assert.equal(mdNotify.body.includes('###'), false);
+  assert.equal(mdNotify.body.includes('**'), false);
 });

@@ -101,7 +101,7 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(site.origin + '/login.html?next=' + encodeURIComponent('/profile.html'));
+    await page.goto(site.origin + '/login?next=' + encodeURIComponent('/profile'));
     await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).isDisabled(), false);
     assert.equal(await page.locator('#loginConsent').isChecked(), false);
@@ -132,8 +132,8 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     assert.equal(await page.locator('.login-consent a').first().evaluate((el) => getComputedStyle(el).textDecorationLine), 'none');
     await page.locator('#loginConsent').check();
     await page.getByRole('link', { name: '使用账号密码登录', exact: true }).click();
-    await page.waitForURL('**/login-password.html?*');
-    assert.equal(new URL(page.url()).searchParams.get('next'), '/profile.html');
+    await page.waitForURL('**/login-password?*');
+    assert.equal(new URL(page.url()).searchParams.get('next'), '/profile');
     await page.getByRole('heading', { name: '账号密码登录', exact: true }).waitFor();
     assert.equal(await page.locator('#username').isVisible(), true);
     assert.equal(await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).count(), 0);
@@ -148,27 +148,28 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     assert.equal(await page.locator('#loginConsent').evaluate((el) => el === document.activeElement), true);
     assert.ok(await page.locator('.login-consent').evaluate((el) => el.getAnimations().length > 0));
     await page.getByRole('link', { name: '返回选择登录方式', exact: true }).click();
-    await page.waitForURL('**/login.html?*');
+    await page.waitForURL('**/login?*');
     await page.getByRole('heading', { name: '欢迎回来', exact: true }).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get('next'), '/profile.html');
+    assert.equal(new URL(page.url()).searchParams.get('next'), '/profile');
     assert.equal(await page.locator('#loginForm,input[name=username],input[name=password]').count(), 0);
     await page.locator('#loginConsent').check();
     await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).click();
-    await page.waitForURL('**/profile.html');
-    await page.locator('#heroNickname').getByText('真实姓名同学').waitFor();
-    assert.notEqual(
+    await page.waitForURL('**/profile');
+    await page.locator('#heroUsername').getByText('真实姓名同学').waitFor();
+    assert.equal(
       await page.locator('#heroNickname').getAttribute('contenteditable'),
       'plaintext-only',
     );
     assert.equal(await page.evaluate(() => localStorage.getItem('token')), 'session');
     assert.ok((await ctx.cookies()).some((c) => c.name === 'sytime_session' && c.httpOnly));
     const syncedStudent = query(f.db, 'SELECT * FROM users WHERE sso_subject=?').get('browser-student');
+    assert.equal(await page.locator('.profile-hero__id').innerText(), `UID ${syncedStudent.id}`);
     query(f.db, 'UPDATE users SET sso_profile_synced_at=NULL,student_number=NULL,class_name=NULL WHERE id=?').run(syncedStudent.id);
     const syncRequest = page.waitForRequest(request => request.url().includes('/api/sso/start?purpose=sync'));
-    await page.goto(site.origin + '/profile.html?tab=home');
+    await page.goto(site.origin + '/profile?tab=home');
     await syncRequest;
-    await page.waitForURL('**/profile.html?tab=home');
-    await page.locator('#heroNickname').getByText('真实姓名同学').waitFor();
+    await page.waitForURL('**/profile?tab=home');
+    await page.locator('#heroUsername').getByText('真实姓名同学').waitFor();
     assert.equal(query(f.db, 'SELECT student_number FROM users WHERE id=?').get(syncedStudent.id).student_number, '0020260101');
     const submitted = await f.api('/api/user/signature', { method: 'PUT', headers: { Cookie: (await ctx.cookies()).filter(c => c.name === 'sytime_session').map(c => `${c.name}=${c.value}`).join('; ') }, body: { signature: `身份核对 ${width}` } });
     assert.equal(submitted.status, 202);
@@ -177,34 +178,34 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
     const staffPage = await staffContext.newPage();
     await staffPage.goto(site.origin);
     await staffPage.evaluate(() => localStorage.setItem('token', 'session'));
-    await staffPage.goto(site.origin + '/admin.html#users');
+    await staffPage.goto(site.origin + '/admin#users');
     const row = staffPage.getByRole('row').filter({ hasText: '0020260101' });
     await row.waitFor();
     assert.match(await row.textContent(), /高一\(1\)班/);
-    assert.equal(await row.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
-    await staffPage.goto(site.origin + '/admin.html#reviews');
+    assert.equal(await row.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user/${syncedStudent.id}`);
+    await staffPage.goto(site.origin + '/admin#reviews');
     const review = staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` });
     await review.waitFor();
     await review.getByRole('link', { name: '真实姓名同学', exact: true }).click();
-    await staffPage.waitForURL(`**/user.html?id=${syncedStudent.id}`);
-    await staffPage.goto(site.origin + '/admin.html#reviews');
+    await staffPage.waitForURL(`**/user/${syncedStudent.id}`);
+    await staffPage.goto(site.origin + '/admin#reviews');
     await staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` }).getByRole('button', { name: '查看详情', exact: true }).click();
     const dialog = staffPage.getByRole('dialog');
     await dialog.getByText('新生号：0020260101', { exact: true }).waitFor();
     assert.ok(await dialog.getByText('班级：高一(1)班', { exact: true }).isVisible());
-    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
+    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user/${syncedStudent.id}`);
     await dialog.getByRole('button', { name: '审核通过', exact: true }).click();
-    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user.html?id=${syncedStudent.id}`);
+    assert.equal(await dialog.getByRole('link', { name: '真实姓名同学', exact: true }).getAttribute('href'), `/user/${syncedStudent.id}`);
     await dialog.getByRole('button', { name: '确认通过', exact: true }).click();
     await staffPage.waitForFunction(() => !document.querySelector('[role="dialog"]'));
-    await staffPage.goto(site.origin + '/admin.html?status=approved#reviews');
+    await staffPage.goto(site.origin + '/admin?status=approved#reviews');
     const approved = staffPage.locator('.review-item').filter({ hasText: `身份核对 ${width}` });
     await approved.waitFor();
-    assert.equal(await approved.getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/user.html?id=${operator.id}`);
+    assert.equal(await approved.getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/profile`);
     await approved.getByRole('button', { name: '查看详情', exact: true }).click();
-    assert.equal(await staffPage.getByRole('dialog').getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/user.html?id=${operator.id}`);
+    assert.equal(await staffPage.getByRole('dialog').getByRole('link', { name: operator.username, exact: true }).getAttribute('href'), `/profile`);
     await staffContext.close();
-    await page.goto(site.origin + '/settings.html');
+    await page.goto(site.origin + '/settings');
     await page.getByRole('heading', { name: '社盟账号安全' }).waitFor();
     assert.equal(await page.locator('#passwordForm').count(), 0);
     assert.equal(
@@ -223,7 +224,7 @@ test('SSO browser login, real-name profile, bans, appeals and account safety', a
         ).status,
         200,
       );
-      await page.goto(site.origin + '/login.html');
+      await page.goto(site.origin + '/login');
       await page.locator('#loginConsent').check();
       await page.getByRole('button', { name: '通过社盟账号登录', exact: true }).click();
       await page.getByText('账号已被封禁', { exact: true }).waitFor();

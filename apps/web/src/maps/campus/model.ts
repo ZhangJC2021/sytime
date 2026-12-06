@@ -12,6 +12,7 @@ export type Properties = {
   height?: number;
   base?: number;
   width?: number;
+  barrier?: 'gate';
   radius?: number;
   roofColor?: string;
   planOnly?: boolean;

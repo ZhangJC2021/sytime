@@ -41,10 +41,15 @@ export function ShopNewPage() {
         },
       });
     },
-    onSuccess: () => {
+    onSuccess: (data: Record<string, unknown>) => {
       draft.clean();
+      if (data?.published && data?.published_id) {
+        toast('店铺已直接发布');
+        location.href = `/shop?id=${String(data.published_id)}`;
+        return;
+      }
       toast('店铺推荐已提交审核');
-      location.href = '/profile.html';
+      location.href = '/profile';
     },
     onError: (e) => {
       toast(e.message, 'error');
@@ -157,7 +162,7 @@ export function ShopNewPage() {
         ),
         permNotice: can ? (
           duplicate ? (
-            <SiteLink href={`/shop.html?id=${duplicate}`}>查看已有店铺</SiteLink>
+            <SiteLink href={`/shop?id=${duplicate}`}>查看已有店铺</SiteLink>
           ) : null
         ) : (
           <Empty

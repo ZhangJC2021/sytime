@@ -48,6 +48,7 @@ data class CampusPlace(
     val y: Double,
     val size: Double = 60.0,
     val height: Double? = null,
+    val groundLabel: Boolean = false,
     val alias: String? = null,
     val sources: List<String>? = null,
 ) {

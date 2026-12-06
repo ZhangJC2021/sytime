@@ -581,6 +581,9 @@ export const users = sqliteTable(
     class_name: text('class_name'),
     sso_profile_synced_at: integer('sso_profile_synced_at'),
     session_version: integer('session_version').notNull().default(0),
+    real_name: text('real_name')
+      .notNull()
+      .default(sql`''`),
     username: text('username'),
     nickname: text('nickname'),
     avatar_url: text('avatar_url')

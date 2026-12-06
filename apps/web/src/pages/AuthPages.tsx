@@ -1,4 +1,4 @@
-import { type User } from '@sytime/shared';
+import { normalizeDefaultPage, type User } from '@sytime/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Picture, Upload } from '../components/Media';
@@ -58,7 +58,10 @@ function LoginScreen({ passwordLogin }: { passwordLogin: boolean }) {
     onSuccess: (data) => {
       session.login(data.token, data.user);
       toast('登录成功');
-      setTimeout(() => location.assign(nextUrl(data.user.default_page || 'index.html')), 500);
+      setTimeout(
+        () => location.assign(nextUrl(normalizeDefaultPage(data.user.default_page))),
+        500,
+      );
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 403 && error.data.error === 'banned')
@@ -130,14 +133,14 @@ function LoginScreen({ passwordLogin }: { passwordLogin: boolean }) {
       title={passwordLogin ? '账号密码登录' : '欢迎回来'}
       description={
         passwordLogin
-          ? '管理员及现有账号使用原账号密码登录'
-          : '学生使用社盟账号登录，管理员使用账号密码登录'
+          ? '教师、管理员及现有账号使用账号密码登录'
+          : '学生使用社盟账号登录，教师与管理员使用账号密码登录'
       }
     >
       {passwordLogin ? (
         <SiteLink
           className="btn btn--block"
-          href={'/login.html' + (returnPath ? '?next=' + encodeURIComponent(returnPath) : '')}
+          href={'/login' + (returnPath ? '?next=' + encodeURIComponent(returnPath) : '')}
         >
           返回选择登录方式
         </SiteLink>
@@ -161,7 +164,7 @@ function LoginScreen({ passwordLogin }: { passwordLogin: boolean }) {
               if (!checkConsent()) e.preventDefault();
             }}
             href={
-              '/login-password.html' + (returnPath ? '?next=' + encodeURIComponent(returnPath) : '')
+              '/login-password' + (returnPath ? '?next=' + encodeURIComponent(returnPath) : '')
             }
           >
             使用账号密码登录
@@ -214,7 +217,7 @@ function LoginScreen({ passwordLogin }: { passwordLogin: boolean }) {
           }}
         >
           <TextField
-            label="用户名"
+            label="拾光号"
             id="username"
             name="username"
             autoComplete="username"
@@ -254,11 +257,11 @@ function LoginScreen({ passwordLogin }: { passwordLogin: boolean }) {
         />
         <div>
           <label htmlFor="loginConsent">我已阅读并同意</label>
-          <a href="/terms.html" target="_blank" rel="noopener noreferrer">
+          <a href="/terms" target="_blank" rel="noopener noreferrer">
             《用户协议》
           </a>
           <span>和</span>
-          <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">
             《隐私政策》
           </a>
         </div>
