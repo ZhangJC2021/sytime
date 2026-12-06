@@ -14,6 +14,8 @@
   letter-spacing: normal;
   font-feature-settings: 'kern', 'liga';
   color: var(--md-typeset-color);
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
 }
 @media screen and (min-width: 100em) {
   .wiki-material {
@@ -832,8 +834,6 @@ html:has(.wiki-shell) {
   }
 }
 .wiki-markdown-editor {
-  --wiki-editor-font-size: var(--fs-md);
-  --wiki-editor-line-height: 1.125rem;
   min-width: 0;
 }
 .wiki-markdown-editor .w-md-editor-toolbar li {
@@ -845,11 +845,9 @@ html:has(.wiki-shell) {
   box-sizing: content-box;
 }
 .wiki-markdown-editor .w-md-editor-text,
-.wiki-markdown-editor .w-md-editor-text-input,
-.wiki-markdown-editor .w-md-editor-text-pre,
 .wiki-markdown-editor .w-md-editor-text-pre > code {
-  font-size: var(--wiki-editor-font-size) !important;
-  line-height: var(--wiki-editor-line-height) !important;
+  font-size: var(--fs-md) !important;
+  line-height: 1.125rem !important;
 }
 .wiki-markdown-editor .w-md-editor-text-input {
   box-shadow: none;
@@ -2105,9 +2103,11 @@ html:has(.wiki-shell) {
     width: 15px;
     height: 15px;
   }
-  .wiki-markdown-editor {
-    --wiki-editor-font-size: max(16px, 1rem);
-    --wiki-editor-line-height: 1.65;
+  .wiki-markdown-editor .w-md-editor-text-input,
+  .wiki-markdown-editor .w-md-editor-text-pre,
+  .wiki-markdown-editor .w-md-editor-text-pre > code {
+    font-size: max(16px, 1rem) !important;
+    line-height: 1.65 !important;
   }
   .wiki-markdown-editor .w-md-editor-preview {
     padding: 14px 16px;

@@ -51,6 +51,14 @@ async function checkFontSize(defaultFontSize) {
         'login fits the viewport',
       );
     }
+
+    await page.setViewportSize({ width: 640, height: 850 });
+    await page.goto(site.base + '/download');
+    assert.equal(await sizeOf('.download-hero__title'), defaultFontSize === 16 ? 28.8 : 42);
+
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.goto(site.base + '/recipe');
+    assert.equal(await sizeOf('.daily-column h2'), defaultFontSize === 16 ? 38.4 : 46.4);
   } finally {
     try {
       await context?.close();
