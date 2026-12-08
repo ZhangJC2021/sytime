@@ -12,7 +12,7 @@
   padding: 2rem 0;
 }
 .menu-hero h1 {
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(2rem, 5vw + var(--font-size-offset), 3.5rem);
   letter-spacing: -0.05em;
   margin: 0.4rem 0;
 }
@@ -265,7 +265,7 @@
   margin-bottom: 3rem;
 }
 .daily-column h2 {
-  font-size: clamp(1.8rem, 3vw, 2.65rem);
+  font-size: clamp(1.8rem, 3vw + var(--font-size-offset), 2.65rem);
   font-weight: 600;
   letter-spacing: -0.04em;
   margin: 0 0 0.65rem;
@@ -399,7 +399,7 @@
   height: 20px;
 }
 .daily-date input {
-  font-size: 16px;
+  font-size: 1rem;
 }
 /* All menu views share one viewport shell and a stable view-switch anchor. */
 .menu-page--daily .daily-columns {

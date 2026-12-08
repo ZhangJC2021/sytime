@@ -13,7 +13,7 @@ import {
 import { flushSync } from 'react-dom';
 import { endpoint } from '../lib/api';
 import { useSession } from '../lib/session';
-import { useTheme } from '../lib/theme';
+import { useResolvedTheme, useTheme } from '../lib/theme';
 import { Avatar, Icon, UserName, useToast } from './ui';
 const nav = [
   { key: 'home', href: '/', label: '首页', icon: 'home' },
@@ -124,7 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const version = String(banner.data?.version ?? '0');
   const [dismissed, setDismissed] = useState('');
   const [, setTheme] = useTheme();
-  const dark = document.documentElement.dataset.theme === 'dark';
+  const dark = useResolvedTheme() === 'dark';
   const account = [
     { href: '/profile', icon: 'user', label: '个人中心' },
     { href: '/profile#submissions', icon: 'clipboard', label: '我的申请' },

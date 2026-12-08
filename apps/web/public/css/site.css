@@ -33,7 +33,7 @@
 
 /* ---------- 1. 令牌 Tokens ---------- */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* 纸与墨 */
   --bg: #ffffff; /* 页面底色 */
@@ -122,16 +122,18 @@
   --font-sans: 'InterVariable', 'NotoSansSC', var(--font-sans-system);
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace;
 
-  /* 字号（rem，1rem = 16px） */
+  /* 字号（注释中的像素值按浏览器默认字号 16px 换算） */
   --fs-xs: 0.75rem; /* 12 */
   --fs-sm: 0.8125rem; /* 13 */
-  --fs-md: 0.875rem; /* 15 正文 */
+  --fs-md: 0.875rem; /* 14 正文 */
   --fs-lg: 1.0625rem; /* 17 */
   --fs-xl: 1.25rem; /* 20 */
   --fs-2xl: 1.5rem; /* 24 */
   --fs-3xl: 1.875rem; /* 30 */
   --fs-4xl: 2.5rem; /* 40 */
   --fs-5xl: 3.25rem; /* 52 */
+  /* 流式字号在默认 16px 下沿用原有视口比例。 */
+  --font-size-offset: calc(1rem - 16px);
   --lh-tight: 1.25;
   --lh-snug: 1.4;
   --lh-normal: 1.6;
@@ -257,6 +259,16 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scroll-padding-top: calc(var(--header-h) + var(--sp-4));
+}
+html:not([data-theme]) {
+  --bg: Canvas;
+  --ink: CanvasText;
+}
+html[data-theme-preference='light'] {
+  color-scheme: only light;
+}
+html[data-theme-preference='dark'] {
+  color-scheme: dark;
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -4206,7 +4218,7 @@ dialog .toast-host {
   color: #fff;
   background: #218653;
   box-shadow: 0 2px 9px rgba(0, 0, 0, 0.28);
-  font: 700 14px/1 var(--font-sans, system-ui, sans-serif);
+  font: 700 var(--fs-md)/1 var(--font-sans, system-ui, sans-serif);
   white-space: nowrap;
   transition:
     transform 0.12s ease,
@@ -4237,7 +4249,7 @@ dialog .toast-host {
   color: #173a25;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
-  font-size: 23px;
+  font-size: 1.4375rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -4255,7 +4267,7 @@ dialog .toast-host {
   background: rgba(255, 255, 255, 0.93);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.13);
   color: #33443a;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 .shop-map__hint {
@@ -4280,7 +4292,7 @@ dialog .toast-host {
   right: 12px;
   bottom: 12px;
   padding: 5px 8px;
-  font-size: 10px;
+  font-size: 0.625rem;
   pointer-events: none;
 }
 .shop-map__loading {
@@ -4317,30 +4329,30 @@ dialog .toast-host {
     left: 8px;
     max-width: calc(100% - 64px);
     padding: 6px 8px;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   .shop-map__status {
     bottom: 8px;
     left: 8px;
     max-width: calc(100% - 96px);
     padding: 6px 8px;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .shop-map__zoom-label {
     bottom: 34px;
     left: 8px;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .shop-map__attribution {
     right: 8px;
     bottom: 8px;
     padding: 5px 6px;
-    font-size: 9px;
+    font-size: 0.5625rem;
   }
   .shop-map__cluster {
     min-width: 34px;
     height: 34px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
   .shop-map__pin {
     width: 16px;
@@ -4726,7 +4738,7 @@ dialog .toast-host {
   color: #fff;
   background: #218653;
   box-shadow: 0 2px 9px rgba(0, 0, 0, 0.28);
-  font: 700 13px/1 var(--font-sans, system-ui, sans-serif);
+  font: 700 var(--fs-sm)/1 var(--font-sans, system-ui, sans-serif);
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -4736,12 +4748,12 @@ dialog .toast-host {
 .shop-map__amap-cluster.is-lg {
   min-width: 40px;
   height: 40px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .shop-map__amap-cluster.is-xl {
   min-width: 48px;
   height: 48px;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .shop-map__amap-cluster:hover,
 .shop-map__amap-cluster:focus-visible {
@@ -5924,8 +5936,6 @@ body[data-page='map'] {
 
 /* ---------- 17. 深色主题 Dark（仅当 <html data-theme="dark"> 时生效；令牌定义处，允许十六进制） ---------- */
 html[data-theme='dark'] {
-  color-scheme: dark;
-
   --bg: #18181b;
   --surface: #18181b;
   --surface-2: #27272a;
@@ -6042,17 +6052,17 @@ h3 {
   margin-bottom: 28px;
 }
 .page-head__title {
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 600;
 }
 .page-head__eyebrow {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   letter-spacing: 0.04em;
   color: var(--ink-3);
 }
 .page-head__desc {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.7;
 }
 #siteHeader {
@@ -6108,7 +6118,7 @@ body[data-page='home'] .site-header {
 }
 .brand__name {
   font-family: 'InterVariable', sans-serif;
-  font-size: 24px;
+  font-size: var(--fs-2xl);
   font-weight: 580;
   line-height: normal;
   letter-spacing: normal;
@@ -6129,7 +6139,7 @@ body[data-page='home'] .site-header {
   align-items: center;
   height: 32px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1;
   border-radius: 4px;
   border: 0;
@@ -6198,7 +6208,7 @@ body[data-page='home'] .site-header {
   background: var(--surface-2);
   color: var(--ink-2);
   border: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .site-banner__inner {
   max-width: none;
@@ -6219,7 +6229,7 @@ body[data-page='home'] .site-header {
   min-height: 32px;
   padding: 0 12px;
   box-shadow: none;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1;
   font-weight: 500;
   border-radius: var(--r-2);
@@ -6227,7 +6237,7 @@ body[data-page='home'] .site-header {
 .btn--sm {
   min-height: 32px;
   padding-block: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .btn--lg {
   min-height: 44px;
@@ -6267,7 +6277,7 @@ body[data-page='home'] .site-header {
 .textarea {
   background: var(--surface);
   border-color: var(--line);
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .input:hover,
 .select:hover,
@@ -6281,7 +6291,7 @@ body[data-page='home'] .site-header {
   padding: 3px;
 }
 .segmented__item {
-  font-size: 14px;
+  font-size: var(--fs-md);
   border-radius: 3px;
 }
 .segmented__item[aria-selected='true'],
@@ -6298,7 +6308,7 @@ body[data-page='home'] .site-header {
 }
 .side-nav__item {
   border-radius: var(--r-2);
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .master-item {
   border-radius: var(--r-2);
@@ -6316,11 +6326,11 @@ body[data-page='home'] .site-header {
   border-radius: var(--r-3) var(--r-3) 0 0;
 }
 .panel__title {
-  font-size: 16px;
+  font-size: 1rem;
 }
 .callout {
   border-radius: var(--r-2);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .auth {
   padding-block: 64px 88px;
@@ -6335,10 +6345,10 @@ body[data-page='home'] .site-header {
   margin-bottom: 24px;
 }
 .auth-card__title {
-  font-size: 28px;
+  font-size: 1.75rem;
 }
 .auth-card__desc {
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .profile-hero {
   padding: 36px 0;
@@ -6421,7 +6431,7 @@ body[data-page='home'] .site-header {
   position: relative;
   z-index: 1;
   margin: 0;
-  font-size: 48px;
+  font-size: 3rem;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: normal;
@@ -6445,7 +6455,7 @@ body[data-page='home'] .site-header {
   margin: auto;
 }
 .landing h2 {
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 500;
   line-height: 1.25;
 }
@@ -6456,7 +6466,7 @@ body[data-page='home'] .site-header {
 }
 .landing-about p {
   color: var(--ink-3);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   max-width: 500px;
   margin: 16px auto 0;
@@ -6475,7 +6485,7 @@ body[data-page='home'] .site-header {
   max-width: 400px;
   margin-top: 8px;
   color: var(--ink-3);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
 }
 .landing-teams {
@@ -6491,7 +6501,7 @@ body[data-page='home'] .site-header {
   align-items: center;
   gap: 12px;
   color: var(--ink);
-  font-size: 17px;
+  font-size: var(--fs-lg);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -6517,7 +6527,7 @@ body[data-page='home'] .site-header {
   align-items: center;
   gap: 16px;
   padding: 16px 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 500;
   cursor: pointer;
   list-style: none;
@@ -6544,7 +6554,7 @@ body[data-page='home'] .site-header {
 }
 .landing-accordion__inner {
   padding-bottom: 16px;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.6;
   color: var(--ink-3);
 }
@@ -6563,13 +6573,14 @@ body[data-page='home'] .site-header {
   margin: 22px auto 0;
   max-width: 440px;
   color: var(--ink-3);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.6;
 }
 /* Footer follows the reference's identity + three columns + bottom theme switch. */
 .site-footer {
+  --footer-inline-padding: 40px;
   border: 0;
-  padding: 0 40px;
+  padding: 0 var(--footer-inline-padding);
   background: var(--surface);
 }
 .site-footer__inner {
@@ -6591,7 +6602,7 @@ body[data-page='home'] .site-header {
 }
 .site-footer__identity > p {
   margin-top: 12px;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
@@ -6605,9 +6616,9 @@ body[data-page='home'] .site-header {
   align-items: center;
   gap: 6px;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: var(--fs-md);
   background: var(--sunken);
-  height: 32px;
+  min-height: 2rem;
   padding: 0 10px;
   border-radius: 8px;
   margin-top: 16px;
@@ -6628,7 +6639,7 @@ body[data-page='home'] .site-header {
   gap: 12px;
 }
 .site-footer__columns h2 {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   font-weight: 500;
   margin: 0;
@@ -6637,7 +6648,7 @@ body[data-page='home'] .site-header {
 .site-footer__columns a {
   display: block;
   color: var(--ink-3);
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   margin: 0;
   text-decoration: none;
@@ -6652,7 +6663,7 @@ body[data-page='home'] .site-header {
   align-items: center;
   gap: 20px;
   padding: 24px 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .theme-switch {
   display: flex;
@@ -6703,13 +6714,13 @@ body[data-page='home'] .site-header {
   margin-bottom: 20px;
 }
 .workspace__sidebar .page-head__title {
-  font-size: 24px;
+  font-size: var(--fs-2xl);
 }
 .workspace__sidebar .page-head__actions {
   margin-top: 20px;
 }
 .workspace__sidebar .page-head__desc {
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .workspace__sidebar .segmented {
   display: flex;
@@ -6773,7 +6784,7 @@ body[data-page='home'] .site-header {
   margin-bottom: 32px;
 }
 .workspace--recipe .az-group__letter {
-  font-size: 18px;
+  font-size: 1.125rem;
   margin-bottom: 12px;
 }
 .workspace--recipe .az-rail {
@@ -6815,7 +6826,7 @@ body[data-page='home'] .site-header {
   gap: 6px;
 }
 .workspace--shops .chip__face {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   border-radius: var(--r-2);
 }
 .workspace--shops .workspace__content > section.card {
@@ -6887,7 +6898,7 @@ body[data-page='home'] .site-header {
     padding-block: 24px 48px;
   }
   .page-head__title {
-    font-size: 24px;
+    font-size: var(--fs-2xl);
   }
   .workspace,
   .workspace--shops {
@@ -6938,7 +6949,7 @@ body[data-page='home'] .site-header {
   }
   .workspace--recipe .dish-directory .dish-row {
     padding: 12px 10px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
   .workspace--recipe .az-rail {
     right: 2px;
@@ -6977,11 +6988,14 @@ body[data-page='home'] .site-header {
     gap: 48px;
   }
   .site-footer__columns {
-    grid-template-columns: repeat(3, max-content);
-    gap: clamp(12px, calc((100vw - 276px) / 2), 48px);
+    grid-template-columns: repeat(3, minmax(0, max-content));
+    gap: clamp(12px, calc((100vw - 17.25rem) / 2), 48px);
+    /* 列的可用宽度延伸至页脚内边距，文字放大后仍可换行。 */
+    margin-inline-end: calc(-1 * var(--footer-inline-padding));
+    overflow-wrap: anywhere;
   }
   .site-footer__bottom {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     gap: 12px;
   }
 }
@@ -6992,7 +7006,7 @@ body[data-page='home'] .site-header {
     padding: 24px;
   }
   .landing-hero h1 {
-    font-size: 32px;
+    font-size: 2rem;
   }
   .landing-hero__statue {
     right: 24px;
@@ -7006,7 +7020,7 @@ body[data-page='home'] .site-header {
 }
 @media (max-width: 660px) {
   .landing-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
   .landing-row__intro {
@@ -7020,8 +7034,9 @@ body[data-page='home'] .site-header {
     gap: 24px;
   }
   .landing-team {
-    min-width: 240px;
-    font-size: 16px;
+    min-width: min(240px, 100%);
+    font-size: 1rem;
+    white-space: normal;
   }
   .landing-team img {
     width: 44px;
@@ -7153,7 +7168,7 @@ html.theme-transitioning *::after {
 
 @media (max-width: 359px) {
   .landing-hero h1 {
-    font-size: 28px;
+    font-size: 1.75rem;
   }
 }
 

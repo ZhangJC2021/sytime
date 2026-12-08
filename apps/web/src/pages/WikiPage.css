@@ -4,7 +4,7 @@
 
 /* Only the document surface uses Material. Header and footer are host UI. */
 .wiki-material {
-  --wiki-unit: 20px;
+  --wiki-unit: 1.25rem;
   --md-text-font: Roboto;
   --md-code-font: 'Roboto Mono';
   --md-text-font-family:
@@ -19,12 +19,12 @@
 }
 @media screen and (min-width: 100em) {
   .wiki-material {
-    --wiki-unit: 22px;
+    --wiki-unit: 1.375rem;
   }
 }
 @media screen and (min-width: 125em) {
   .wiki-material {
-    --wiki-unit: 24px;
+    --wiki-unit: 1.5rem;
   }
 }
 .wiki-shell {
@@ -197,7 +197,7 @@
   width: 100%;
   min-height: 34px;
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--md-default-fg-color);
   background: var(--md-code-bg-color);
@@ -470,7 +470,7 @@
     border-radius: 8px;
     background: transparent;
     color: var(--ink);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 500;
     line-height: 1.2;
     white-space: nowrap;
@@ -499,7 +499,7 @@
     min-width: 0;
     min-height: 40px;
     padding: 8px 12px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     color: var(--ink);
     background: var(--surface-2);
     border: 1px solid var(--line);
@@ -512,7 +512,7 @@
     border-radius: 8px;
     background: var(--primary);
     color: #fff;
-    font-size: 14px;
+    font-size: var(--fs-md);
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
@@ -590,7 +590,7 @@
     border-radius: 8px;
     background: transparent;
     color: var(--md-default-fg-color--light);
-    font-size: 20px;
+    font-size: var(--fs-xl);
     line-height: 1;
     cursor: pointer;
   }
@@ -736,7 +736,7 @@
   margin: 16px 0;
 }
 .wiki-history li p {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .wiki-diff {
@@ -744,7 +744,7 @@
   border-radius: 5px;
   overflow: auto;
   max-height: 620px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .wiki-diff > p {
   padding: 10px 16px;
@@ -839,9 +839,15 @@ html:has(.wiki-shell) {
 .wiki-markdown-editor .w-md-editor-toolbar li {
   margin: 0;
   padding: 0;
+  font-size: var(--fs-md);
 }
 .wiki-markdown-editor .w-md-editor-toolbar button {
   box-sizing: content-box;
+}
+.wiki-markdown-editor .w-md-editor-text,
+.wiki-markdown-editor .w-md-editor-text-pre > code {
+  font-size: var(--fs-md) !important;
+  line-height: 1.125rem !important;
 }
 .wiki-markdown-editor .w-md-editor-text-input {
   box-shadow: none;
@@ -1065,7 +1071,7 @@ html:has(.wiki-shell) {
 }
 .wiki-template-menu__group {
   padding: 6px 10px 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--ink-2);
   letter-spacing: 0.02em;
@@ -1097,12 +1103,12 @@ html:has(.wiki-shell) {
   background: var(--sunken);
 }
 .wiki-template-menu__item strong {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink);
 }
 .wiki-template-menu__item small {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-2);
 }
 
@@ -1150,7 +1156,7 @@ html:has(.wiki-shell) {
 }
 .wiki-ide__back {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -1160,7 +1166,7 @@ html:has(.wiki-shell) {
 }
 .wiki-ide__heading {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
@@ -1169,7 +1175,7 @@ html:has(.wiki-shell) {
   white-space: nowrap;
 }
 .wiki-ide__save-status {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -1202,7 +1208,7 @@ html:has(.wiki-shell) {
   flex-shrink: 0;
 }
 .wiki-ide__sidebar-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--ink-2);
   letter-spacing: 0.02em;
@@ -1219,7 +1225,7 @@ html:has(.wiki-shell) {
   width: 100%;
   min-height: 32px;
   padding: 4px 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .wiki-ide__tabs {
   display: grid;
@@ -1233,7 +1239,7 @@ html:has(.wiki-shell) {
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   padding: 5px 8px;
   border-radius: 4px;
@@ -1252,7 +1258,7 @@ html:has(.wiki-shell) {
 }
 .wiki-ide-tree__empty {
   margin: 16px 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
   text-align: center;
 }
@@ -1279,7 +1285,7 @@ html:has(.wiki-shell) {
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -1290,7 +1296,7 @@ html:has(.wiki-shell) {
 .wiki-ide-tree__caret {
   display: inline-block;
   width: 12px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-2);
   transition: transform 0.15s ease;
 }
@@ -1331,7 +1337,7 @@ html:has(.wiki-shell) {
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -1351,7 +1357,7 @@ html:has(.wiki-shell) {
   width: 24px;
   height: 24px;
   border-radius: 4px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
@@ -1367,7 +1373,7 @@ html:has(.wiki-shell) {
   justify-content: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.5;
   flex-shrink: 0;
@@ -1403,7 +1409,7 @@ html:has(.wiki-shell) {
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
@@ -1462,7 +1468,7 @@ html:has(.wiki-shell) {
   width: 100%;
 }
 .wiki-ide-rejected__name {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -1470,7 +1476,7 @@ html:has(.wiki-shell) {
   white-space: nowrap;
 }
 .wiki-ide-rejected__reason {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.4;
   color: var(--ink-2);
   overflow: hidden;
@@ -1507,16 +1513,16 @@ html:has(.wiki-shell) {
   flex: 1 1 220px;
 }
 .wiki-ide__banner-copy strong {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   line-height: 1.4;
 }
 .wiki-ide__banner-reason {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .wiki-ide__banner-hint {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.45;
   opacity: 0.9;
 }
@@ -1559,7 +1565,7 @@ html:has(.wiki-shell) {
   min-width: 0;
 }
 .wiki-ide__meta-field label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -1573,7 +1579,7 @@ html:has(.wiki-shell) {
 .wiki-ide__meta-field .select {
   min-height: 34px;
   padding: 5px 10px;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .wiki-ide__meta-actions {
   flex-shrink: 0;
@@ -1589,7 +1595,7 @@ html:has(.wiki-shell) {
   flex-shrink: 0;
 }
 .wiki-ide__aliases label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -1613,7 +1619,7 @@ html:has(.wiki-shell) {
   gap: 12px;
   flex-wrap: wrap;
   padding: 6px 16px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   background: var(--surface-2);
   border-top: 1px solid var(--line);
@@ -1661,7 +1667,7 @@ html:has(.wiki-shell) {
 }
 .wiki-submit-dialog__head h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
   color: var(--ink);
 }
@@ -1672,7 +1678,7 @@ html:has(.wiki-shell) {
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 1;
   cursor: pointer;
 }
@@ -1689,7 +1695,7 @@ html:has(.wiki-shell) {
 }
 .wiki-submit-dialog__desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .wiki-submit-dialog__list {
@@ -1727,14 +1733,14 @@ html:has(.wiki-shell) {
   gap: 2px;
 }
 .wiki-submit-dialog__item-text strong {
-  font-size: 14px;
+  font-size: var(--fs-md);
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wiki-submit-dialog__item-text small {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .wiki-submit-dialog__note {
@@ -1743,7 +1749,7 @@ html:has(.wiki-shell) {
   gap: 6px;
 }
 .wiki-submit-dialog__note label {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink);
 }
@@ -1775,7 +1781,7 @@ html:has(.wiki-shell) {
   border-radius: 999px;
   background: var(--primary);
   color: #fff;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1;
 }
@@ -1849,13 +1855,13 @@ html:has(.wiki-shell) {
     padding: 4px 10px;
   }
   .wiki-ide__back {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     padding: 6px 2px;
   }
   .wiki-ide__discard-btn {
     min-height: 36px;
     padding: 4px 8px;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .wiki-ide__submit-btn {
     min-height: 36px;
@@ -1919,7 +1925,7 @@ html:has(.wiki-shell) {
     border-radius: 8px;
     background: transparent;
     color: var(--ink-2);
-    font-size: 22px;
+    font-size: 1.375rem;
     line-height: 1;
     cursor: pointer;
   }
@@ -1936,12 +1942,12 @@ html:has(.wiki-shell) {
   .wiki-ide-tree__file {
     min-height: 42px;
     padding: 8px 10px;
-    font-size: 14.5px;
+    font-size: 0.90625rem;
   }
   .wiki-ide-rejected__toggle {
     min-height: 40px;
     padding: 8px 10px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
   }
   .wiki-ide-rejected__btn {
     min-height: 44px;
@@ -1953,7 +1959,7 @@ html:has(.wiki-shell) {
   .wiki-ide-tree__discard {
     width: 36px;
     height: 36px;
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   .wiki-ide__meta {
     flex-wrap: wrap;
@@ -1964,7 +1970,7 @@ html:has(.wiki-shell) {
     flex: 1 1 100%;
   }
   .wiki-ide__meta-field--title .input {
-    font-size: 16px;
+    font-size: 1rem;
     min-height: 42px;
   }
   .wiki-ide__meta-field--folder {
@@ -1975,7 +1981,7 @@ html:has(.wiki-shell) {
     display: flex;
   }
   .wiki-ide__meta-field--folder .select {
-    font-size: 15px;
+    font-size: 0.9375rem;
     min-height: 42px;
   }
   .wiki-ide__meta-actions {
@@ -2004,7 +2010,7 @@ html:has(.wiki-shell) {
     padding: 8px 12px 10px;
   }
   .wiki-ide__aliases .textarea {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .wiki-ide__statusbar-mobile-save {
     display: inline;
@@ -2029,7 +2035,7 @@ html:has(.wiki-shell) {
     border-radius: 8px;
     background: transparent;
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--fs-md);
     font-weight: 600;
     cursor: pointer;
   }
@@ -2100,7 +2106,7 @@ html:has(.wiki-shell) {
   .wiki-markdown-editor .w-md-editor-text-input,
   .wiki-markdown-editor .w-md-editor-text-pre,
   .wiki-markdown-editor .w-md-editor-text-pre > code {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
     line-height: 1.65 !important;
   }
   .wiki-markdown-editor .w-md-editor-preview {

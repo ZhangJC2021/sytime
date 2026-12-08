@@ -18,7 +18,7 @@ import { MAINTENANCE_PRESETS, WikiMarkdown } from '../components/WikiMarkdown';
 import { Empty, ErrorState, Loading, Submit } from '../components/ui';
 import { api, ApiError, endpoint, queryClient, loginUrl } from '../lib/api';
 import { useSession } from '../lib/session';
-import { useTheme } from '../lib/theme';
+import { useResolvedTheme } from '../lib/theme';
 import { useUrlSearch } from '../lib/useUrlSearch';
 import type { WikiDirectory, WikiEntry, WikiFolder } from './WikiPage';
 import './WikiPage.css';
@@ -724,17 +724,7 @@ function WikiWorkspace({
     }
   }, [initialEntryId]);
 
-  const [theme] = useTheme();
-  const [systemDark, setSystemDark] = useState(
-    () => matchMedia('(prefers-color-scheme: dark)').matches,
-  );
-  useEffect(() => {
-    const query = matchMedia('(prefers-color-scheme: dark)');
-    const update = () => setSystemDark(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  const colorMode = theme === 'dark' || (theme === 'auto' && systemDark) ? 'dark' : 'light';
+  const colorMode = useResolvedTheme();
 
   useEffect(() => {
     if (!templateMenuOpen) return;

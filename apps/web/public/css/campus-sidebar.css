@@ -56,7 +56,7 @@ body[data-page='map'] {
   padding: 30px 26px 22px;
 }
 .campus-eyebrow {
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 650;
   letter-spacing: 0.2em;
   color: var(--atlas-ui-muted);
@@ -70,7 +70,7 @@ body[data-page='map'] {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 30px;
+  font-size: var(--fs-3xl);
   font-weight: 650;
   letter-spacing: -0.04em;
   margin: 9px 0 6px;
@@ -84,13 +84,13 @@ body[data-page='map'] {
   margin-top: 7px;
 }
 .campus-subtitle {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--atlas-ui-muted);
   letter-spacing: 0.06em;
 }
 #placesToggle {
   display: none;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--atlas-accent);
   min-height: 44px;
 }
@@ -127,7 +127,7 @@ body[data-page='map'] {
   background: transparent;
   color: var(--atlas-ui-ink);
   padding: 10px 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   outline: none !important;
   box-shadow: none;
 }
@@ -141,7 +141,7 @@ body[data-page='map'] {
 #clearSearch {
   flex: 0 0 28px;
   height: 36px;
-  font-size: 21px;
+  font-size: 1.3125rem;
   color: var(--atlas-ui-muted);
 }
 .campus-filters {
@@ -156,7 +156,7 @@ body[data-page='map'] {
   min-height: 36px;
   padding: 6px 8px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 550;
   color: var(--atlas-ui-muted);
   transition: background 0.15s;
@@ -184,11 +184,11 @@ body[data-page='map'] {
   padding: 9px 12px 14px;
 }
 .campus-list-heading h2 {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .campus-list-heading > span {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--atlas-ui-muted);
 }
 .campus-place-list {
@@ -230,24 +230,24 @@ body[data-page='map'] {
   gap: 4px;
 }
 .campus-place-text strong {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 550;
   color: var(--atlas-ui-ink);
 }
 .campus-place-text > span {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--atlas-ui-muted);
 }
 .campus-row-arrow {
   margin-left: auto;
   color: var(--atlas-ui-muted);
   opacity: 0.65;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .campus-empty {
   padding: 35px 15px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--atlas-ui-muted);
 }
 .campus-empty strong {
@@ -268,7 +268,7 @@ body[data-page='map'] {
   gap: 10px;
   align-items: center;
   padding: 18px 26px;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--atlas-ui-muted);
 }
 .campus-sidebar-foot svg {
@@ -316,7 +316,7 @@ body[data-page='map'] {
     display: none;
   }
   .campus-title-row h1 {
-    font-size: 23px;
+    font-size: 1.4375rem;
     margin: 0;
   }
   .campus-title-dot {
@@ -335,11 +335,11 @@ body[data-page='map'] {
     min-height: 42px;
   }
   .campus-search input {
-    font-size: 16px;
+    font-size: 1rem;
     padding: 8px 0;
   }
   .campus-search input::placeholder {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
   .campus-filters {
     margin-top: 7px;
@@ -347,7 +347,7 @@ body[data-page='map'] {
   }
   .campus-filters button {
     min-height: 36px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
     padding: 5px 11px;
   }
   .campus-places-panel {
@@ -383,7 +383,7 @@ body[data-page='map'] {
     display: none;
   }
   .campus-title-row h1 {
-    font-size: 24px;
+    font-size: var(--fs-2xl);
   }
   .campus-discovery {
     padding-bottom: 4px;
@@ -414,11 +414,11 @@ body[data-page='map'] {
   --atlas-accent: var(--primary-ink);
 }
 .campus-title-row h1 {
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 600;
 }
 .campus-eyebrow {
-  font-size: 11px;
+  font-size: 0.6875rem;
   letter-spacing: 0.04em;
   font-weight: 400;
 }

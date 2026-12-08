@@ -4,7 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#218653" media="not all" data-theme-color-override />
+    <meta name="theme-color" content="#14532D" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#218653" />
+    <script>
+      var themePreference;
+      try {
+        themePreference = localStorage.getItem('theme');
+      } catch {}
+      var manualTheme = themePreference === 'light' || themePreference === 'dark';
+      document.documentElement.dataset.themePreference = manualTheme ? themePreference : 'auto';
+      document.documentElement.dataset.theme = manualTheme
+        ? themePreference
+        : matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
+      if (manualTheme) {
+        var themeColor = document.querySelector('[data-theme-color-override]');
+        themeColor.content = themePreference === 'dark' ? '#14532D' : '#218653';
+        themeColor.media = 'all';
+      }
+    </script>
     <meta
       name="description"
       content="拾光酥糕，苏州中学的校园信息平台。探索校园地图、发现食堂菜谱与三元坊美食。"
@@ -12,15 +32,6 @@
     <link rel="icon" href="/img/brand-lime.svg?v=20261019" type="image/svg+xml" />
     <link rel="preload" href="/fonts/NotoSansSC.woff2" as="font" type="font/woff2" crossorigin />
     <title>拾光酥糕 · 苏州中学校园信息平台</title>
-    <script>
-      try {
-        var t = localStorage.getItem('theme') || 'auto';
-        document.documentElement.dataset.theme =
-          t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
-            ? 'dark'
-            : 'light';
-      } catch {}
-    </script>
   </head>
   <body>
     <noscript>本站需要启用 JavaScript 才能正常使用。</noscript>
